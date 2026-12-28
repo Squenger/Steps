@@ -25,7 +25,7 @@ jobs:
         run: xcodebuild -version
 
       - name: Install XcodeGen
-        run: which xcodegen >/dev/null 2>&1 || brew install xcodegen
+        run: which xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
 
       - name: Generate Xcode project
         run: xcodegen generate
