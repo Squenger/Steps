@@ -1,0 +1,109 @@
+name: iOS CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: which xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select iPhone simulator
+        run: |
+          set -euo pipefail
+          DEVICES_JSON=$(xcrun simctl list devices available -j)
+          SIM_ID=$(echo "$DEVICES_JSON" | jq -r '
+            [.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select((.isAvailable // true) == true)] as $all
+            | (
+                ($all | map(select(.name == "iPhone 16")) | .[0].udid)
+                // ($all | map(select(.name | startswith("iPhone 16"))) | .[0].udid)
+                // ($all | map(select(.name == "iPhone 15")) | .[0].udid)
+                // ($all | map(select(.name | startswith("iPhone"))) | .[0].udid)
+              ) // empty
+          ')
+          if [ -z "$SIM_ID" ]; then
+            echo "::error::No available iPhone simulator found."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          SIM_NAME=$(echo "$DEVICES_JSON" | jq -r --arg id "$SIM_ID" '.devices | to_entries[] | .value[] | select(.udid == $id) | .name' | head -n 1)
+          echo "Selected simulator: $SIM_NAME ($SIM_ID)"
+          echo "SIM_ID=$SIM_ID" >> "$GITHUB_ENV"
+
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          if command -v xcbeautify >/dev/null 2>&1; then
+            xcodebuild test \
+              -project Steps.xcodeproj \
+              -scheme Steps \
+              -destination "id=$SIM_ID" \
+              CODE_SIGNING_ALLOWED=NO \
+              -resultBundlePath build/TestResults.xcresult | xcbeautify
+          else
+            xcodebuild test \
+              -project Steps.xcodeproj \
+              -scheme Steps \
+              -destination "id=$SIM_ID" \
+              CODE_SIGNING_ALLOWED=NO \
+              -resultBundlePath build/TestResults.xcresult
+          fi
+
+      - name: Build unsigned Release app
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project Steps.xcodeproj \
+            -scheme Steps \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Steps.app"
+          if [ ! -d "$APP_PATH/PlugIns/StepsWidget.appex" ]; then
+            echo "::error::PlugIns/StepsWidget.appex is missing from $APP_PATH"
+            ls -la "$APP_PATH" "$APP_PATH/PlugIns" 2>&1 || true
+            exit 1
+          fi
+          rm -rf build/ipa build/Steps.ipa
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          (cd build/ipa && zip -qry ../Steps.ipa Payload)
+          ls -lh build/Steps.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Steps-unsigned-ipa
+          path: build/Steps.ipa
+          retention-days: 30
+          if-no-files-found: error

@@ -1,0 +1,278 @@
+import Foundation
+
+public enum DailyTier: String, Codable, Equatable, Sendable {
+    case inProgress
+    case goalReached
+    case goldReached
+}
+
+public struct DailyProgress: Equatable, Sendable {
+    public let steps: Int
+    public let dailyGoal: Int
+    public let goldGoal: Int
+    public let mainRatio: Double
+    public let goldRatio: Double
+    public let percentage: Int
+    public let tier: DailyTier
+    public let remainingForMain: Int
+    public let remainingForGold: Int
+
+    public init(
+        steps: Int,
+        dailyGoal: Int,
+        goldGoal: Int,
+        mainRatio: Double,
+        goldRatio: Double,
+        percentage: Int,
+        tier: DailyTier,
+        remainingForMain: Int,
+        remainingForGold: Int
+    ) {
+        self.steps = steps
+        self.dailyGoal = dailyGoal
+        self.goldGoal = goldGoal
+        self.mainRatio = mainRatio
+        self.goldRatio = goldRatio
+        self.percentage = percentage
+        self.tier = tier
+        self.remainingForMain = remainingForMain
+        self.remainingForGold = remainingForGold
+    }
+}
+
+public struct DayBreakdown: Identifiable, Equatable, Sendable {
+    public var id: String { dateKey }
+    public let dateKey: String
+    public let shortLabel: String
+    public let steps: Int
+    public let tier: DailyTier
+    public let usedJoker: Bool
+    public let isToday: Bool
+    public let isFuture: Bool
+    public let barRatioToGold: Double
+
+    public init(
+        dateKey: String,
+        shortLabel: String,
+        steps: Int,
+        tier: DailyTier,
+        usedJoker: Bool,
+        isToday: Bool,
+        isFuture: Bool,
+        barRatioToGold: Double
+    ) {
+        self.dateKey = dateKey
+        self.shortLabel = shortLabel
+        self.steps = steps
+        self.tier = tier
+        self.usedJoker = usedJoker
+        self.isToday = isToday
+        self.isFuture = isFuture
+        self.barRatioToGold = barRatioToGold
+    }
+}
+
+public struct WeekSummary: Equatable, Sendable {
+    public let weekOffset: Int
+    public let weekIdentifier: String
+    public let weekNumber: Int
+    public let rangeLabel: String
+    public let days: [DayBreakdown]
+    public let totalSteps: Int
+    public let dailyAverage: Int
+    public let previousWeekAverage: Int
+    public let deltaFromPreviousWeek: Int
+    public let isWeeklyGoalMet: Bool
+    public let goldDaysCount: Int
+    public let jokerUsedInWeek: Bool
+
+    public init(
+        weekOffset: Int,
+        weekIdentifier: String,
+        weekNumber: Int,
+        rangeLabel: String,
+        days: [DayBreakdown],
+        totalSteps: Int,
+        dailyAverage: Int,
+        previousWeekAverage: Int,
+        deltaFromPreviousWeek: Int,
+        isWeeklyGoalMet: Bool,
+        goldDaysCount: Int,
+        jokerUsedInWeek: Bool
+    ) {
+        self.weekOffset = weekOffset
+        self.weekIdentifier = weekIdentifier
+        self.weekNumber = weekNumber
+        self.rangeLabel = rangeLabel
+        self.days = days
+        self.totalSteps = totalSteps
+        self.dailyAverage = dailyAverage
+        self.previousWeekAverage = previousWeekAverage
+        self.deltaFromPreviousWeek = deltaFromPreviousWeek
+        self.isWeeklyGoalMet = isWeeklyGoalMet
+        self.goldDaysCount = goldDaysCount
+        self.jokerUsedInWeek = jokerUsedInWeek
+    }
+}
+
+public enum StepMetricsEngine {
+    private static let weekdayLabels = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+
+    public static func dailyProgress(steps: Int, goals: UserGoals) -> DailyProgress {
+        let dailyGoal = max(1, goals.dailyGoal)
+        let goldGoal = max(dailyGoal + 1, goals.goldGoal)
+        let mainRatio = min(max(Double(steps) / Double(dailyGoal), 0.0), 1.0)
+        let goldRatio = steps > dailyGoal
+            ? min(max(Double(steps - dailyGoal) / Double(goldGoal - dailyGoal), 0.0), 1.0)
+            : 0.0
+        let percentage = Int((Double(max(0, steps)) / Double(dailyGoal) * 100.0).rounded())
+
+        let tier: DailyTier
+        if steps >= goldGoal {
+            tier = .goldReached
+        } else if steps >= dailyGoal {
+            tier = .goalReached
+        } else {
+            tier = .inProgress
+        }
+
+        return DailyProgress(
+            steps: steps,
+            dailyGoal: dailyGoal,
+            goldGoal: goldGoal,
+            mainRatio: mainRatio,
+            goldRatio: goldRatio,
+            percentage: percentage,
+            tier: tier,
+            remainingForMain: max(0, dailyGoal - steps),
+            remainingForGold: max(0, goldGoal - steps)
+        )
+    }
+
+    public static func weekSummary(
+        weekOffset: Int,
+        records: [String: StepDayRecord],
+        goals: UserGoals,
+        autoJokerKeys: Set<String> = [],
+        referenceDate: Date = Date(),
+        calendar: Calendar = DateKey.isoCalendar
+    ) -> WeekSummary {
+        let dayKeys = DateKey.weekDayKeys(weekOffset: weekOffset, referenceDate: referenceDate, calendar: calendar)
+        let todayKey = DateKey.string(from: referenceDate, calendar: calendar)
+        let barDenominator = Double(max(1, goals.goldGoal))
+
+        let days: [DayBreakdown] = dayKeys.enumerated().map { index, key in
+            let record = records[key]
+            let steps = record?.steps ?? 0
+            let progress = dailyProgress(steps: steps, goals: goals)
+            let label = index < weekdayLabels.count ? weekdayLabels[index] : ""
+            return DayBreakdown(
+                dateKey: key,
+                shortLabel: label,
+                steps: steps,
+                tier: progress.tier,
+                usedJoker: (record?.usedJoker == true) || autoJokerKeys.contains(key),
+                isToday: key == todayKey,
+                isFuture: key > todayKey,
+                barRatioToGold: min(max(Double(steps) / barDenominator, 0.0), 1.0)
+            )
+        }
+
+        let totalSteps = days.reduce(0) { $0 + $1.steps }
+        let divisor = weekOffset < 0 ? 7 : max(1, days.filter { !$0.isFuture }.count)
+        let dailyAverage = totalSteps / divisor
+        let previousWeekAverage = rawWeekAverage(
+            weekOffset: weekOffset - 1,
+            records: records,
+            todayKey: todayKey,
+            referenceDate: referenceDate,
+            calendar: calendar
+        )
+        let weekStartDate = dayKeys.first.flatMap { DateKey.date(from: $0, calendar: calendar) }
+            ?? DateKey.startOfISOWeek(for: referenceDate, calendar: calendar)
+
+        return WeekSummary(
+            weekOffset: weekOffset,
+            weekIdentifier: DateKey.isoWeekIdentifier(for: weekStartDate, calendar: calendar),
+            weekNumber: DateKey.weekNumber(for: weekStartDate, calendar: calendar),
+            rangeLabel: formattedRangeLabel(startKey: dayKeys.first, endKey: dayKeys.last, calendar: calendar),
+            days: days,
+            totalSteps: totalSteps,
+            dailyAverage: dailyAverage,
+            previousWeekAverage: previousWeekAverage,
+            deltaFromPreviousWeek: dailyAverage - previousWeekAverage,
+            isWeeklyGoalMet: dailyAverage >= goals.weeklyAverageGoal,
+            goldDaysCount: days.filter { $0.tier == .goldReached }.count,
+            jokerUsedInWeek: days.contains { $0.usedJoker }
+        )
+    }
+
+    public static func buildSnapshot(
+        records: [String: StepDayRecord],
+        goals: UserGoals,
+        referenceDate: Date = Date(),
+        calendar: Calendar = DateKey.isoCalendar
+    ) -> WidgetSnapshot {
+        let todayKey = DateKey.string(from: referenceDate, calendar: calendar)
+        let todayRecord = records[todayKey]
+        let streaks = StreakCalculator.compute(
+            records: records,
+            goals: goals,
+            referenceDate: referenceDate,
+            calendar: calendar
+        )
+        let summary = weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: goals,
+            autoJokerKeys: streaks.autoAppliedJokerDateKeys,
+            referenceDate: referenceDate,
+            calendar: calendar
+        )
+
+        return WidgetSnapshot(
+            dateKey: todayKey,
+            todaySteps: todayRecord?.steps ?? 0,
+            dailyGoal: goals.dailyGoal,
+            goldGoal: goals.goldGoal,
+            weeklyAverageGoal: goals.weeklyAverageGoal,
+            weeklyAverage: summary.dailyAverage,
+            dailyStreak: streaks.currentDailyStreak,
+            weeklyStreak: streaks.currentWeeklyStreak,
+            jokersRemaining: streaks.jokersRemainingThisWeek,
+            usedJokerToday: todayRecord?.usedJoker ?? false,
+            lastUpdated: referenceDate
+        )
+    }
+
+    private static func rawWeekAverage(
+        weekOffset: Int,
+        records: [String: StepDayRecord],
+        todayKey: String,
+        referenceDate: Date,
+        calendar: Calendar
+    ) -> Int {
+        let dayKeys = DateKey.weekDayKeys(weekOffset: weekOffset, referenceDate: referenceDate, calendar: calendar)
+        let total = dayKeys.reduce(0) { $0 + (records[$1]?.steps ?? 0) }
+        let divisor = weekOffset < 0 ? 7 : max(1, dayKeys.filter { $0 <= todayKey }.count)
+        return total / divisor
+    }
+
+    private static func formattedRangeLabel(startKey: String?, endKey: String?, calendar: Calendar) -> String {
+        guard
+            let startKey,
+            let endKey,
+            let startDate = DateKey.date(from: startKey, calendar: calendar),
+            let endDate = DateKey.date(from: endKey, calendar: calendar)
+        else {
+            return ""
+        }
+
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "fr_FR")
+        formatter.dateFormat = "d MMM"
+        return "\(formatter.string(from: startDate)) – \(formatter.string(from: endDate))"
+    }
+}

@@ -1,0 +1,306 @@
+import XCTest
+@testable import Steps
+
+final class StepMetricsEngineTests: XCTestCase {
+    private static let parisCalendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Paris")!
+        cal.firstWeekday = 2
+        cal.minimumDaysInFirstWeek = 4
+        cal.locale = Locale(identifier: "fr_FR")
+        return cal
+    }()
+
+    private let defaultGoals = UserGoals(
+        dailyGoal: 10_000,
+        goldGoal: 15_000,
+        weeklyAverageGoal: 10_000,
+        weeklyJokerLimit: 1
+    )
+
+    private func makeDate(year: Int, month: Int, day: Int, hour: Int = 12, minute: Int = 0) -> Date {
+        let components = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)
+        return Self.parisCalendar.date(from: components)!
+    }
+
+    private func makeRecords(_ entries: [(String, Int, Bool)]) -> [String: StepDayRecord] {
+        var result: [String: StepDayRecord] = [:]
+        for (key, steps, usedJoker) in entries {
+            result[key] = StepDayRecord(dateKey: key, steps: steps, usedJoker: usedJoker)
+        }
+        return result
+    }
+
+    func testDailyProgressThresholds() {
+        let zero = StepMetricsEngine.dailyProgress(steps: 0, goals: defaultGoals)
+        XCTAssertEqual(zero.tier, .inProgress)
+        XCTAssertEqual(zero.mainRatio, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(zero.goldRatio, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(zero.percentage, 0)
+        XCTAssertEqual(zero.remainingForMain, 10_000)
+        XCTAssertEqual(zero.remainingForGold, 15_000)
+
+        let half = StepMetricsEngine.dailyProgress(steps: 5_000, goals: defaultGoals)
+        XCTAssertEqual(half.tier, .inProgress)
+        XCTAssertEqual(half.mainRatio, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(half.goldRatio, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(half.percentage, 50)
+        XCTAssertEqual(half.remainingForMain, 5_000)
+        XCTAssertEqual(half.remainingForGold, 10_000)
+
+        let mainReached = StepMetricsEngine.dailyProgress(steps: 10_000, goals: defaultGoals)
+        XCTAssertEqual(mainReached.tier, .goalReached)
+        XCTAssertEqual(mainReached.mainRatio, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(mainReached.goldRatio, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(mainReached.percentage, 100)
+        XCTAssertEqual(mainReached.remainingForMain, 0)
+        XCTAssertEqual(mainReached.remainingForGold, 5_000)
+
+        let midGold = StepMetricsEngine.dailyProgress(steps: 12_500, goals: defaultGoals)
+        XCTAssertEqual(midGold.tier, .goalReached)
+        XCTAssertEqual(midGold.mainRatio, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(midGold.goldRatio, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(midGold.percentage, 125)
+        XCTAssertEqual(midGold.remainingForMain, 0)
+        XCTAssertEqual(midGold.remainingForGold, 2_500)
+
+        let goldReached = StepMetricsEngine.dailyProgress(steps: 15_000, goals: defaultGoals)
+        XCTAssertEqual(goldReached.tier, .goldReached)
+        XCTAssertEqual(goldReached.mainRatio, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(goldReached.goldRatio, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(goldReached.percentage, 150)
+        XCTAssertEqual(goldReached.remainingForMain, 0)
+        XCTAssertEqual(goldReached.remainingForGold, 0)
+
+        let beyondGold = StepMetricsEngine.dailyProgress(steps: 16_500, goals: defaultGoals)
+        XCTAssertEqual(beyondGold.tier, .goldReached)
+        XCTAssertEqual(beyondGold.mainRatio, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(beyondGold.goldRatio, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(beyondGold.percentage, 165)
+        XCTAssertEqual(beyondGold.remainingForMain, 0)
+        XCTAssertEqual(beyondGold.remainingForGold, 0)
+    }
+
+    func testWeeklyAverageSuccessRuleAllowsUnderGoalDay() {
+        let sunday = makeDate(year: 2026, month: 5, day: 10, hour: 18)
+        let records = makeRecords([
+            ("2026-05-04", 8_000, false),
+            ("2026-05-05", 12_000, false),
+            ("2026-05-06", 10_000, false),
+            ("2026-05-07", 10_000, false),
+            ("2026-05-08", 10_000, false),
+            ("2026-05-09", 10_000, false),
+            ("2026-05-10", 10_000, false)
+        ])
+
+        let summary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+
+        XCTAssertEqual(summary.weekIdentifier, "2026-W19")
+        XCTAssertEqual(summary.weekNumber, 19)
+        XCTAssertEqual(summary.totalSteps, 70_000)
+        XCTAssertEqual(summary.dailyAverage, 10_000)
+        XCTAssertTrue(summary.isWeeklyGoalMet)
+        XCTAssertEqual(summary.days.count, 7)
+        XCTAssertEqual(summary.days[0].tier, .inProgress)
+        XCTAssertEqual(summary.days.map(\.shortLabel), ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"])
+    }
+
+    func testWeeklyAverageWithJokerDoesNotAddFakeSteps() {
+        let sunday = makeDate(year: 2026, month: 5, day: 10, hour: 18)
+        let records = makeRecords([
+            ("2026-05-04", 10_000, false),
+            ("2026-05-05", 0, true),
+            ("2026-05-06", 10_000, false),
+            ("2026-05-07", 10_000, false),
+            ("2026-05-08", 10_000, false),
+            ("2026-05-09", 10_000, false),
+            ("2026-05-10", 10_000, false)
+        ])
+
+        let summary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            autoJokerKeys: ["2026-05-06"],
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+
+        XCTAssertEqual(summary.totalSteps, 60_000)
+        XCTAssertEqual(summary.dailyAverage, 8_571)
+        XCTAssertFalse(summary.isWeeklyGoalMet)
+        XCTAssertTrue(summary.jokerUsedInWeek)
+        XCTAssertTrue(summary.days[1].usedJoker)
+        XCTAssertTrue(summary.days[2].usedJoker)
+    }
+
+    func testDeltaFromPreviousWeekUsesElapsedDaysForCurrentWeek() {
+        let wednesday = makeDate(year: 2026, month: 5, day: 13, hour: 14)
+        let records = makeRecords([
+            ("2026-05-04", 9_000, false),
+            ("2026-05-05", 9_000, false),
+            ("2026-05-06", 9_000, false),
+            ("2026-05-07", 9_000, false),
+            ("2026-05-08", 9_000, false),
+            ("2026-05-09", 9_000, false),
+            ("2026-05-10", 9_000, false),
+            ("2026-05-11", 12_000, false),
+            ("2026-05-12", 11_000, false),
+            ("2026-05-13", 10_000, false)
+        ])
+
+        let current = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(current.dailyAverage, 11_000)
+        XCTAssertEqual(current.previousWeekAverage, 9_000)
+        XCTAssertEqual(current.deltaFromPreviousWeek, 2_000)
+        XCTAssertTrue(current.days[2].isToday)
+        XCTAssertFalse(current.days[2].isFuture)
+        XCTAssertTrue(current.days[3].isFuture)
+
+        let previous = StepMetricsEngine.weekSummary(
+            weekOffset: -1,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(previous.dailyAverage, 9_000)
+        XCTAssertEqual(previous.previousWeekAverage, 0)
+        XCTAssertEqual(previous.deltaFromPreviousWeek, 9_000)
+    }
+
+    func testGoldDaysCountAndBarRatioToGoldClamping() {
+        let sunday = makeDate(year: 2026, month: 5, day: 10, hour: 20)
+        let records = makeRecords([
+            ("2026-05-04", 0, false),
+            ("2026-05-05", 7_500, false),
+            ("2026-05-06", 15_000, false),
+            ("2026-05-07", 22_000, false),
+            ("2026-05-08", 10_000, false),
+            ("2026-05-09", -500, false),
+            ("2026-05-10", 14_999, false)
+        ])
+
+        let summary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+
+        XCTAssertEqual(summary.goldDaysCount, 2)
+        XCTAssertEqual(summary.days[0].barRatioToGold, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(summary.days[1].barRatioToGold, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(summary.days[2].barRatioToGold, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(summary.days[3].barRatioToGold, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(summary.days[4].barRatioToGold, 10_000.0 / 15_000.0, accuracy: 0.0001)
+        XCTAssertEqual(summary.days[5].barRatioToGold, 0.0, accuracy: 0.0001)
+        XCTAssertLessThan(summary.days[6].barRatioToGold, 1.0)
+        XCTAssertEqual(summary.days[6].tier, .goalReached)
+    }
+
+    func testBuildSnapshotMatchesMetricsAndStreaks() {
+        let wednesday = makeDate(year: 2026, month: 5, day: 13, hour: 15)
+        let records = makeRecords([
+            ("2026-05-11", 10_000, false),
+            ("2026-05-12", 14_000, false),
+            ("2026-05-13", 6_000, true)
+        ])
+
+        let snapshot = StepMetricsEngine.buildSnapshot(
+            records: records,
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+
+        XCTAssertEqual(snapshot.dateKey, "2026-05-13")
+        XCTAssertEqual(snapshot.todaySteps, 6_000)
+        XCTAssertEqual(snapshot.dailyGoal, 10_000)
+        XCTAssertEqual(snapshot.goldGoal, 15_000)
+        XCTAssertEqual(snapshot.weeklyAverageGoal, 10_000)
+        XCTAssertEqual(snapshot.weeklyAverage, 10_000)
+        XCTAssertEqual(snapshot.dailyStreak, 2)
+        XCTAssertEqual(snapshot.weeklyStreak, 1)
+        XCTAssertEqual(snapshot.jokersRemaining, 0)
+        XCTAssertTrue(snapshot.usedJokerToday)
+        XCTAssertEqual(snapshot.lastUpdated, wednesday)
+    }
+
+    func testDateKeyWeekDayKeysAroundSpringForwardDST() {
+        let expectedWeek = [
+            "2026-03-23", "2026-03-24", "2026-03-25",
+            "2026-03-26", "2026-03-27", "2026-03-28", "2026-03-29"
+        ]
+        let expectedNextWeek = [
+            "2026-03-30", "2026-03-31", "2026-04-01",
+            "2026-04-02", "2026-04-03", "2026-04-04", "2026-04-05"
+        ]
+
+        let timestamps = [
+            makeDate(year: 2026, month: 3, day: 29, hour: 1, minute: 30),
+            makeDate(year: 2026, month: 3, day: 29, hour: 3, minute: 30),
+            makeDate(year: 2026, month: 3, day: 29, hour: 23, minute: 30)
+        ]
+
+        for ref in timestamps {
+            let keys = DateKey.weekDayKeys(weekOffset: 0, referenceDate: ref, calendar: Self.parisCalendar)
+            XCTAssertEqual(keys, expectedWeek)
+            XCTAssertEqual(Set(keys).count, 7)
+
+            let nextKeys = DateKey.weekDayKeys(weekOffset: 1, referenceDate: ref, calendar: Self.parisCalendar)
+            XCTAssertEqual(nextKeys, expectedNextWeek)
+        }
+
+        XCTAssertEqual(DateKey.addingDays(1, to: "2026-03-28", calendar: Self.parisCalendar), "2026-03-29")
+        XCTAssertEqual(DateKey.addingDays(1, to: "2026-03-29", calendar: Self.parisCalendar), "2026-03-30")
+    }
+
+    func testDateKeyWeekDayKeysAroundFallBackDST() {
+        let expectedWeek = [
+            "2026-10-19", "2026-10-20", "2026-10-21",
+            "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"
+        ]
+        let expectedNextWeek = [
+            "2026-10-26", "2026-10-27", "2026-10-28",
+            "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"
+        ]
+
+        let timestamps = [
+            makeDate(year: 2026, month: 10, day: 25, hour: 1, minute: 30),
+            makeDate(year: 2026, month: 10, day: 25, hour: 23, minute: 55)
+        ]
+
+        for ref in timestamps {
+            let keys = DateKey.weekDayKeys(weekOffset: 0, referenceDate: ref, calendar: Self.parisCalendar)
+            XCTAssertEqual(keys, expectedWeek)
+            XCTAssertEqual(Set(keys).count, 7)
+
+            let nextKeys = DateKey.weekDayKeys(weekOffset: 1, referenceDate: ref, calendar: Self.parisCalendar)
+            XCTAssertEqual(nextKeys, expectedNextWeek)
+        }
+
+        XCTAssertEqual(DateKey.addingDays(1, to: "2026-10-25", calendar: Self.parisCalendar), "2026-10-26")
+    }
+
+    func testDateKeyRejectsInvalidCalendarDates() {
+        XCTAssertNil(DateKey.date(from: "2026-02-29", calendar: Self.parisCalendar))
+        XCTAssertNil(DateKey.date(from: "invalid", calendar: Self.parisCalendar))
+        let dstDate = DateKey.date(from: "2026-03-29", calendar: Self.parisCalendar)
+        XCTAssertNotNil(dstDate)
+        XCTAssertEqual(dstDate.map { DateKey.string(from: $0, calendar: Self.parisCalendar) }, "2026-03-29")
+    }
+}

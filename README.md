@@ -1,0 +1,41 @@
+# Steps
+
+Podomètre iOS personnel écrit en SwiftUI et WidgetKit, sans compte Apple Developer payant ni dépendance à HealthKit. Les pas viennent directement du capteur `CMPedometer` de l'iPhone (`CoreMotion`).
+
+## Fonctions principales
+
+L'application lit le compteur en temps réel lorsqu'elle est ouverte et conserve un historique local sans limite de durée, au-delà des 7 jours natifs de `CMPedometer`. Au lancement, elle rattrape automatiquement les jours manqués sur la dernière semaine.
+
+Par défaut, l'objectif quotidien est fixé à 10 000 pas, l'objectif doré (« Jour doré ») à 15 000 pas, l'objectif de moyenne hebdomadaire à 10 000 pas par jour et la limite de jokers à 1 jour par semaine. Tous ces seuils sont réglables dans l'application.
+
+Les widgets (petit, moyen et écran verrouillé) affichent un anneau dont la teinte suit la progression jusqu'à l'objectif principal, puis un anneau doré jusqu'au palier bonus. Un bouton « Actualiser » (`AppIntent` iOS 17) force la mise à jour sans ouvrir l'application.
+
+Le suivi inclut aussi des règles de notification configurables (rappels conditionnels, alerte de série en danger en soirée, félicitations quand l'objectif est atteint), une vue semaine complète du lundi au dimanche avec comparaison à la semaine précédente, ainsi que deux séries distinctes (quotidienne avec jour joker et hebdomadaire sur la moyenne).
+
+## Structure du dépôt
+
+Le projet repose sur XcodeGen (`project.yml`) pour éviter de versionner `Steps.xcodeproj`. Trois cibles sont définies :
+
+- `Steps` : application iOS principale (`StepsApp/` et `Shared/`), identifiant `com.squenger.steps`, qui embarque l'extension widget.
+- `StepsWidget` : extension WidgetKit (`StepsWidget/` et `Shared/`), identifiant `com.squenger.steps.widget`, compilée avec `APPLICATION_EXTENSION_API_ONLY`.
+- `StepsTests` : tests unitaires (`StepsTests/`), identifiant `com.squenger.steps.tests`, hébergés par `Steps`.
+
+Les deux cibles applicatives partagent le groupe `group.com.squenger.steps` défini dans `StepsApp/Steps.entitlements` et `StepsWidget/StepsWidget.entitlements`. Les fichiers de documentation sont rangés dans `docs/` (`plan-d-action.md`, `design-chronographe.md` et `INSTALL-SIDESTORE.md`).
+
+## Compiler sur Mac avec Xcode
+
+Prérequis : macOS avec Xcode 16 (cible minimale iOS 17.0) et [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+
+```bash
+xcodegen generate && open Steps.xcodeproj
+```
+
+Dans Xcode, sélectionnez la cible `Steps` (et `StepsWidget`) pour renseigner votre équipe personnelle dans Signing & Capabilities si vous installez directement par câble. Pour lancer les tests unitaires, utilisez le schéma `Steps` avec `Cmd+U`.
+
+## Compilation continue sur GitHub Actions
+
+Le workflow `.github/workflows/ios-ci.yml` s'exécute à chaque `push` ou `pull_request` sur `main`, ainsi qu'à la demande (`workflow_dispatch`), sur `macos-latest`. Il génère le projet avec XcodeGen, lance `StepsTests` sur un simulateur iPhone disponible, compile `Steps` en configuration `Release` sans signature, vérifie la présence de `PlugIns/StepsWidget.appex`, puis publie `Steps.ipa` sous le nom d'artefact `Steps-unsigned-ipa` (conservé 30 jours).
+
+## Installation sur iPhone
+
+La marche à suivre complète pour signer et installer `Steps.ipa` gratuitement avec SideStore, puis renouveler l'application automatiquement tous les 3 jours via Raccourcis iOS, se trouve dans [docs/INSTALL-SIDESTORE.md](docs/INSTALL-SIDESTORE.md). Les choix visuels et la palette sont documentés dans [docs/design-chronographe.md](docs/design-chronographe.md).

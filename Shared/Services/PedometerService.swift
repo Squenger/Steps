@@ -1,0 +1,283 @@
+import CoreMotion
+import Foundation
+
+public enum PedometerError: Error, LocalizedError, Sendable {
+    case unavailable
+    case authorizationDenied
+    case queryFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unavailable:
+            return "Le compteur de pas n'est pas disponible sur cet appareil."
+        case .authorizationDenied:
+            return "L'accès aux données de mouvement a été refusé. Autorisez Steps dans Réglages."
+        case .queryFailed(let message):
+            return "Impossible de lire les pas : \(message)"
+        }
+    }
+}
+
+public final class PedometerService: @unchecked Sendable {
+    public static let shared = PedometerService()
+
+    // Retained strongly on the singleton so ARC does not deallocate CMPedometer mid-query in WidgetKit.
+    private let pedometer = CMPedometer()
+    private let lock = NSLock()
+
+    private init() {}
+
+    public var isStepCountingAvailable: Bool {
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        return CMPedometer.isStepCountingAvailable()
+        #endif
+    }
+
+    public var authorizationStatus: CMAuthorizationStatus {
+        #if targetEnvironment(simulator)
+        return .authorized
+        #else
+        return CMPedometer.authorizationStatus()
+        #endif
+    }
+
+    public func queryDay(
+        for dateKey: String,
+        now: Date = Date(),
+        calendar: Calendar = DateKey.isoCalendar
+    ) async throws -> StepDayRecord {
+        #if targetEnvironment(simulator)
+        let todayKey = DateKey.string(from: now, calendar: calendar)
+        if dateKey == todayKey {
+            return Self.makeSimulatedRecord(dateKey: dateKey, steps: simulatedTodaySteps, lastUpdated: now)
+        }
+        guard let start = DateKey.date(from: dateKey, calendar: calendar),
+              let nextDay = calendar.date(byAdding: .day, value: 1, to: start),
+              start < min(nextDay, now) else {
+            return StepDayRecord(dateKey: dateKey, steps: 0, distanceMeters: 0, floorsAscended: 0, lastUpdated: now)
+        }
+        if let existing = SharedStepStore.shared.loadRecords()[dateKey] {
+            return existing
+        }
+        return StepDayRecord(dateKey: dateKey, steps: 0, distanceMeters: 0, floorsAscended: 0, lastUpdated: now)
+        #else
+        guard isStepCountingAvailable else {
+            throw PedometerError.unavailable
+        }
+        let status = authorizationStatus
+        if status == .denied || status == .restricted {
+            throw PedometerError.authorizationDenied
+        }
+        guard let start = DateKey.date(from: dateKey, calendar: calendar),
+              let nextDay = calendar.date(byAdding: .day, value: 1, to: start) else {
+            throw PedometerError.queryFailed("Date invalide : \(dateKey)")
+        }
+        let end = min(nextDay, now)
+        guard start < end else {
+            return StepDayRecord(dateKey: dateKey, steps: 0, distanceMeters: 0, floorsAscended: 0, lastUpdated: now)
+        }
+
+        let data = try await queryData(from: start, to: end)
+        return StepDayRecord(
+            dateKey: dateKey,
+            steps: max(0, data.numberOfSteps.intValue),
+            distanceMeters: max(0, data.distance?.doubleValue ?? 0),
+            floorsAscended: max(0, data.floorsAscended?.intValue ?? 0),
+            usedJoker: false,
+            lastUpdated: now
+        )
+        #endif
+    }
+
+    public func queryToday(
+        now: Date = Date(),
+        calendar: Calendar = DateKey.isoCalendar
+    ) async throws -> StepDayRecord {
+        let todayKey = DateKey.string(from: now, calendar: calendar)
+        return try await queryDay(for: todayKey, now: now, calendar: calendar)
+    }
+
+    public func backfillLast7Days(
+        now: Date = Date(),
+        calendar: Calendar = DateKey.isoCalendar
+    ) async throws -> [StepDayRecord] {
+        let todayKey = DateKey.string(from: now, calendar: calendar)
+        var records: [StepDayRecord] = []
+        records.reserveCapacity(7)
+        for offset in -6...0 {
+            let key = DateKey.addingDays(offset, to: todayKey, calendar: calendar)
+            let record = try await queryDay(for: key, now: now, calendar: calendar)
+            records.append(record)
+        }
+        return records
+    }
+
+    public func startLiveUpdates(
+        from startOfDay: Date,
+        onUpdate: @escaping @Sendable (StepDayRecord) -> Void
+    ) {
+        let dateKey = DateKey.string(from: startOfDay)
+        #if targetEnvironment(simulator)
+        onUpdate(Self.makeSimulatedRecord(dateKey: dateKey, steps: simulatedTodaySteps, lastUpdated: Date()))
+        #else
+        guard isStepCountingAvailable else { return }
+        let status = authorizationStatus
+        guard status != .denied && status != .restricted else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        pedometer.stopUpdates()
+        pedometer.startUpdates(from: startOfDay) { data, error in
+            guard error == nil, let data = data else { return }
+            let record = StepDayRecord(
+                dateKey: dateKey,
+                steps: max(0, data.numberOfSteps.intValue),
+                distanceMeters: max(0, data.distance?.doubleValue ?? 0),
+                floorsAscended: max(0, data.floorsAscended?.intValue ?? 0),
+                usedJoker: false,
+                lastUpdated: Date()
+            )
+            onUpdate(record)
+        }
+        #endif
+    }
+
+    public func stopLiveUpdates() {
+        #if !targetEnvironment(simulator)
+        lock.lock()
+        defer { lock.unlock() }
+        pedometer.stopUpdates()
+        #endif
+    }
+
+    #if !targetEnvironment(simulator)
+    private func queryData(from start: Date, to end: Date) async throws -> CMPedometerData {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CMPedometerData, Error>) in
+            let resumeGuard = ContinuationResumeGuard()
+            self.pedometer.queryPedometerData(from: start, to: end) { data, error in
+                guard resumeGuard.claim() else { return }
+                if let error = error {
+                    let nsError = error as NSError
+                    if nsError.domain == CMErrorDomain,
+                       nsError.code == Int(CMErrorMotionActivityNotAuthorized.rawValue)
+                        || nsError.code == Int(CMErrorNotAuthorized.rawValue) {
+                        continuation.resume(throwing: PedometerError.authorizationDenied)
+                    } else {
+                        continuation.resume(throwing: PedometerError.queryFailed(error.localizedDescription))
+                    }
+                    return
+                }
+                guard let data = data else {
+                    continuation.resume(throwing: PedometerError.queryFailed("Aucune donnée renvoyée par le capteur."))
+                    return
+                }
+                continuation.resume(returning: data)
+            }
+        }
+    }
+    #endif
+
+    #if targetEnvironment(simulator)
+    private static let simulatedTodayStepsKey = "steps.simulator.todaySteps"
+    private static let defaultSimulatedTodaySteps = 7_600
+
+    public var simulatedTodaySteps: Int {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            let defaults = Self.simulatorDefaults()
+            guard let stored = defaults.object(forKey: Self.simulatedTodayStepsKey) as? Int else {
+                return Self.defaultSimulatedTodaySteps
+            }
+            return max(0, stored)
+        }
+        set {
+            setSimulatedTodaySteps(newValue)
+        }
+    }
+
+    public func setSimulatedTodaySteps(_ steps: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        Self.simulatorDefaults().set(max(0, steps), forKey: Self.simulatedTodayStepsKey)
+    }
+
+    public func seedSimulatorHistoryIfNeeded(store: SharedStepStore = .shared, now: Date = Date()) {
+        guard store.loadRecords().count < 2 else { return }
+        let calendar = DateKey.isoCalendar
+        let todayKey = DateKey.string(from: now, calendar: calendar)
+
+        // Two weeks ago: Tue Gold (15 420) and Thu (12 750); Tue–Sun starts the 12-day streak.
+        let twoWeeksAgoValues = [9_840, 15_420, 10_460, 12_750, 10_880, 10_240, 10_620]
+        // Previous week: sums to 67 060 (9 580/day avg); Sun uses 1 auto-joker to preserve the streak.
+        let previousWeekValues = [10_180, 10_410, 10_260, 10_120, 10_340, 10_190, 5_560]
+        // Current week past days (Mon–Sat): mirrors Chronographe V2 mockup values before today.
+        let currentWeekValues = [10_420, 15_420, 8_250, 12_750, 10_380, 10_520]
+
+        var records: [StepDayRecord] = []
+        records.reserveCapacity(21)
+
+        let twoWeeksAgoKeys = DateKey.weekDayKeys(weekOffset: -2, referenceDate: now, calendar: calendar)
+        for (index, key) in twoWeeksAgoKeys.enumerated() where index < twoWeeksAgoValues.count {
+            records.append(Self.makeSimulatedRecord(dateKey: key, steps: twoWeeksAgoValues[index], lastUpdated: now))
+        }
+
+        let previousWeekKeys = DateKey.weekDayKeys(weekOffset: -1, referenceDate: now, calendar: calendar)
+        for (index, key) in previousWeekKeys.enumerated() where index < previousWeekValues.count {
+            records.append(Self.makeSimulatedRecord(dateKey: key, steps: previousWeekValues[index], lastUpdated: now))
+        }
+
+        let currentWeekKeys = DateKey.weekDayKeys(weekOffset: 0, referenceDate: now, calendar: calendar)
+        for (index, key) in currentWeekKeys.enumerated() where key < todayKey && index < currentWeekValues.count {
+            records.append(Self.makeSimulatedRecord(dateKey: key, steps: currentWeekValues[index], lastUpdated: now))
+        }
+
+        records.append(Self.makeSimulatedRecord(dateKey: todayKey, steps: simulatedTodaySteps, lastUpdated: now))
+
+        let merged = store.upsertRecords(records)
+        let snapshot = StepMetricsEngine.buildSnapshot(
+            records: merged,
+            goals: store.loadGoals(),
+            referenceDate: now,
+            calendar: calendar
+        )
+        store.saveSnapshot(snapshot)
+    }
+
+    private static func simulatorDefaults() -> UserDefaults {
+        if let groupID = SharedStepStore.resolvedAppGroupID(),
+           let suite = UserDefaults(suiteName: groupID) {
+            return suite
+        }
+        return .standard
+    }
+
+    private static func makeSimulatedRecord(dateKey: String, steps: Int, lastUpdated: Date) -> StepDayRecord {
+        let clamped = max(0, steps)
+        return StepDayRecord(
+            dateKey: dateKey,
+            steps: clamped,
+            distanceMeters: Double(clamped) * 0.76,
+            floorsAscended: clamped / 900,
+            usedJoker: false,
+            lastUpdated: lastUpdated
+        )
+    }
+    #endif
+}
+
+#if !targetEnvironment(simulator)
+private final class ContinuationResumeGuard: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hasResumed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !hasResumed else { return false }
+        hasResumed = true
+        return true
+    }
+}
+#endif

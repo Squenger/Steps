@@ -1,0 +1,51 @@
+# Plan d'action — Application Podomètre iOS Personnalisée
+
+## Contexte & Contraintes
+- **Plateforme :** iOS (iPhone personnel) — Swift / SwiftUI + WidgetKit.
+- **Budget :** 100 % gratuit (sans compte Apple Developer payant).
+- **Environnement :** Développement synchronisé sur GitHub depuis Antigravity + compilation/aperçu sur Mac (Xcode) et/ou GitHub Actions.
+- **Installation & Renouvellement automatique :** Installation via **SideStore** + automatisation **Raccourcis iOS** pour le renouvellement automatique de la signature tous les 7 jours en Wi-Fi.
+- **Source des données :** `CoreMotion` (`CMPedometer`) — capteur direct de l'iPhone (pas de dépendance à HealthKit).
+
+---
+
+## 1. Suivi des pas & Historique
+- **Compteur en temps réel** dans l'application ouverte via `CMPedometer.startUpdates`.
+- **Sauvegarde locale illimitée** de l'historique quotidien (pour dépasser la limite native de 7 jours de `CMPedometer`).
+- **Rattrapage automatique** au lancement de l'app (récupération des jours manqués jusqu'à 7 jours en arrière).
+- **Objectif quotidien personnalisable** (ex. 10 000 pas, modifiable à tout moment).
+- **Double objectif — Objectif Gold (« Jour doré ») :** un second palier bonus (ex. 15 000 pas) qui s'active une fois l'objectif principal atteint, avec une jauge bonus dorée et un statut spécial « Jour doré » dans l'historique et la semaine.
+
+## 2. Widgets personnalisés (WidgetKit)
+- **Cercle de progression** avec **couleur cohérente évolutive** : rouge au démarrage → orange/ambre à mi-parcours → vert à l'approche et à la réussite de l'objectif principal.
+- **Jauge bonus dorée** au-delà de 100 % jusqu'à l'objectif Gold (ex. 15 000 pas).
+- **Bouton « Actualiser » intégré au widget** (`AppIntent` iOS 17+) permettant de forcer une mise à jour instantanée sans ouvrir l'application.
+- **Rafraîchissement automatique** en arrière-plan au rythme optimal autorisé par iOS.
+- **Formats prévus :** Petit (carré), Moyen (rectangulaire), et Écran verrouillé.
+
+## 3. Notifications personnalisées
+- **Notifications de base pré-configurées** dès l'installation.
+- **Gestion personnalisée dans l'app :** possibilité d'ajouter, modifier, activer/désactiver ou supprimer ses propres règles de notification (ex. *« Si moins de 50 % de l'objectif avant 16h → envoyer un rappel »*).
+- **Alerte de série en danger :** notification en soirée uniquement si l'objectif quotidien n'est pas encore atteint alors qu'une série est en cours.
+- **Notification de félicitations :** déclenchée lorsque l'objectif du jour est atteint.
+
+## 4. Statistiques hebdomadaires
+- **Vue semaine complète (Lundi → Dimanche)** avec navigation vers les semaines précédentes.
+- **Moyenne de pas sur la semaine** mise en avant + **évolution** par rapport à la semaine précédente.
+- **Objectif de moyenne hebdomadaire** (ex. 10 000 pas/jour en moyenne) : la semaine est réussie si la moyenne hebdomadaire ≥ l'objectif, même si certains jours sont en dessous et d'autres au-dessus (ex. 8 000 un jour et 12 000 le lendemain).
+- **Progression jour par jour** visualisée clairement par rapport à l'objectif.
+
+## 5. Système de Séries (Streaks)
+- **Série quotidienne :** nombre de jours consécutifs ≥ objectif quotidien (ex. ≥ 10 000 pas).
+- **Jour Joker / Repos :** mécanisme permettant de sauter un jour (repos, imprévu) sans casser la série quotidienne en cours.
+- **Série hebdomadaire :** nombre de semaines consécutives réussies, calculées sur la **moyenne de la semaine ≥ objectif de moyenne hebdomadaire** (ex. *« 2 semaines de suite réussies »*).
+- **Records personnels :** meilleure série quotidienne et meilleure série hebdomadaire.
+
+---
+
+## Feuille de route
+1. [x] Définition et validation des fonctionnalités
+2. [ ] Choix du design (widgets + écran principal + statistiques)
+3. [ ] Architecture technique & création du repo GitHub
+4. [ ] Développement SwiftUI + WidgetKit + Notifications
+5. [ ] Installation sur iPhone & configuration du renouvellement automatique (SideStore)
