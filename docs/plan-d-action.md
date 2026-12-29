@@ -53,6 +53,13 @@
 - Jeu de données du simulateur étendu aux 6 semaines précédentes.
 - Tests unitaires du calendrier (`CalendarMonthEngineTests`).
 
+## 8. Évolutions v1.3
+- Séries dorées (`currentGoldStreak`, `bestGoldStreak`) pour les jours consécutifs ayant atteint le palier doré, sans prolongation par un jour simple ni par un joker.
+- Liaisons dorées dans le calendrier Statistiques (`CalendarStreakLinkKind`) et meilleure série dorée du mois (`bestGoldStreakInMonth`).
+- Rétrocompatibilité de `WidgetSnapshot` (`goldStreak`, `activeStreak`).
+- Affichage de la série en cours sur le widget moyen (`Série dorée : X jours` ou `Série : X jours`) et sur le widget d'écran verrouillé.
+- Jeu de données simulateur enrichi et nouveaux tests unitaires.
+
 ---
 
 ## Feuille de route
@@ -63,3 +70,4 @@
 5. [ ] Installation sur iPhone & configuration du renouvellement automatique (SideStore)
 6. [x] Version 1.1 : histogramme horaire, km et étages sous le cadran, km hebdomadaires
 7. [x] Version 1.2 : onglet Statistiques, calendrier mensuel, marqueur joker violet et tests `CalendarMonthEngineTests`
+8. [x] Version 1.3 : séries dorées, liaisons dorées du calendrier, rétrocompatibilité `WidgetSnapshot` et série en cours sur les widgets moyen et écran verrouillé

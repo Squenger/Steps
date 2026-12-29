@@ -272,6 +272,7 @@ public enum StepMetricsEngine {
             weeklyStreak: streaks.currentWeeklyStreak,
             jokersRemaining: streaks.jokersRemainingThisWeek,
             usedJokerToday: todayRecord?.usedJoker ?? false,
+            goldStreak: streaks.currentGoldStreak,
             lastUpdated: referenceDate
         )
     }

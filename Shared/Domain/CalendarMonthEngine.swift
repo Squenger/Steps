@@ -18,6 +18,12 @@ public enum CalendarDayStatus: String, Codable, Equatable, Sendable {
     }
 }
 
+public enum CalendarStreakLinkKind: String, Codable, Equatable, Sendable {
+    case none
+    case normal
+    case gold
+}
+
 public struct CalendarDayCell: Identifiable, Equatable, Sendable {
     public let id: String
     public let dateKey: String?
@@ -37,6 +43,10 @@ public struct CalendarDayCell: Identifiable, Equatable, Sendable {
     public let connectsTrailingInRow: Bool
     public let wrapsFromPreviousRow: Bool
     public let wrapsToNextRow: Bool
+    public let goldStreakLinkLeading: Bool
+    public let goldStreakLinkTrailing: Bool
+    public let leadingLinkKind: CalendarStreakLinkKind
+    public let trailingLinkKind: CalendarStreakLinkKind
 
     public init(
         id: String,
@@ -56,7 +66,11 @@ public struct CalendarDayCell: Identifiable, Equatable, Sendable {
         connectsLeadingInRow: Bool,
         connectsTrailingInRow: Bool,
         wrapsFromPreviousRow: Bool,
-        wrapsToNextRow: Bool
+        wrapsToNextRow: Bool,
+        goldStreakLinkLeading: Bool = false,
+        goldStreakLinkTrailing: Bool = false,
+        leadingLinkKind: CalendarStreakLinkKind = .none,
+        trailingLinkKind: CalendarStreakLinkKind = .none
     ) {
         self.id = id
         self.dateKey = dateKey
@@ -76,6 +90,10 @@ public struct CalendarDayCell: Identifiable, Equatable, Sendable {
         self.connectsTrailingInRow = connectsTrailingInRow
         self.wrapsFromPreviousRow = wrapsFromPreviousRow
         self.wrapsToNextRow = wrapsToNextRow
+        self.goldStreakLinkLeading = goldStreakLinkLeading
+        self.goldStreakLinkTrailing = goldStreakLinkTrailing
+        self.leadingLinkKind = leadingLinkKind
+        self.trailingLinkKind = trailingLinkKind
     }
 }
 
@@ -94,6 +112,7 @@ public struct CalendarMonthSummary: Equatable, Sendable {
     public let totalDistanceMeters: Double
     public let elapsedDaysCount: Int
     public let dailyAverage: Int
+    public let bestGoldStreakInMonth: Int
 
     public init(
         monthOffset: Int,
@@ -109,7 +128,8 @@ public struct CalendarMonthSummary: Equatable, Sendable {
         totalSteps: Int,
         totalDistanceMeters: Double,
         elapsedDaysCount: Int,
-        dailyAverage: Int
+        dailyAverage: Int,
+        bestGoldStreakInMonth: Int = 0
     ) {
         self.monthOffset = monthOffset
         self.year = year
@@ -125,6 +145,7 @@ public struct CalendarMonthSummary: Equatable, Sendable {
         self.totalDistanceMeters = totalDistanceMeters
         self.elapsedDaysCount = elapsedDaysCount
         self.dailyAverage = dailyAverage
+        self.bestGoldStreakInMonth = bestGoldStreakInMonth
     }
 }
 
@@ -146,6 +167,7 @@ public enum CalendarMonthEngine {
         iso.minimumDaysInFirstWeek = 4
 
         let dailyGoal = max(1, goals.dailyGoal)
+        let goldGoal = max(dailyGoal + 1, goals.goldGoal)
         let weeklyJokerLimit = max(0, goals.weeklyJokerLimit)
         let todayKey = DateKey.string(from: referenceDate, calendar: iso)
 
@@ -171,6 +193,7 @@ public enum CalendarMonthEngine {
         let streakState = evaluateStreaksAndJokers(
             records: records,
             dailyGoal: dailyGoal,
+            goldGoal: goldGoal,
             weeklyJokerLimit: weeklyJokerLimit,
             todayKey: todayKey,
             calendar: iso
@@ -191,6 +214,8 @@ public enum CalendarMonthEngine {
         var jokerDaysCount = 0
         var runningInMonth = 0
         var bestStreakInMonth = 0
+        var runningGoldInMonth = 0
+        var bestGoldStreakInMonth = 0
         var totalSteps = 0
         var totalDistanceMeters = 0.0
         var elapsedDaysCount = 0
@@ -221,10 +246,15 @@ public enum CalendarMonthEngine {
                         connectsLeadingInRow: false,
                         connectsTrailingInRow: false,
                         wrapsFromPreviousRow: false,
-                        wrapsToNextRow: false
+                        wrapsToNextRow: false,
+                        goldStreakLinkLeading: false,
+                        goldStreakLinkTrailing: false,
+                        leadingLinkKind: .none,
+                        trailingLinkKind: .none
                     )
                 )
                 runningInMonth = 0
+                runningGoldInMonth = 0
                 continue
             }
 
@@ -262,19 +292,36 @@ public enum CalendarMonthEngine {
             let wrapsFromPreviousRow = streakLinkLeading && weekdayIndex == 0
             let wrapsToNextRow = streakLinkTrailing && weekdayIndex == 6
 
+            let isGoldDay = streakState.goldLinkedKeys.contains(key)
+            let goldStreakLinkLeading = isGoldDay && streakState.goldLinkedKeys.contains(prevKey)
+            let goldStreakLinkTrailing = isGoldDay && streakState.goldLinkedKeys.contains(nextKey)
+            let hasVisualLeading = connectsLeadingInRow || wrapsFromPreviousRow
+            let hasVisualTrailing = connectsTrailingInRow || wrapsToNextRow
+            let leadingLinkKind: CalendarStreakLinkKind = !hasVisualLeading
+                ? .none
+                : (goldStreakLinkLeading ? .gold : .normal)
+            let trailingLinkKind: CalendarStreakLinkKind = !hasVisualTrailing
+                ? .none
+                : (goldStreakLinkTrailing ? .gold : .normal)
+
             switch status {
             case .goalReached:
                 standardGoalDaysCount += 1
                 runningInMonth += 1
                 bestStreakInMonth = max(bestStreakInMonth, runningInMonth)
+                runningGoldInMonth = 0
             case .goldReached:
                 goldDaysCount += 1
                 runningInMonth += 1
                 bestStreakInMonth = max(bestStreakInMonth, runningInMonth)
+                runningGoldInMonth += 1
+                bestGoldStreakInMonth = max(bestGoldStreakInMonth, runningGoldInMonth)
             case .jokerSaved:
                 jokerDaysCount += 1
+                runningGoldInMonth = 0
             case .missed, .empty, .future:
                 runningInMonth = 0
+                runningGoldInMonth = 0
             }
 
             totalSteps += steps
@@ -300,7 +347,11 @@ public enum CalendarMonthEngine {
                     connectsLeadingInRow: connectsLeadingInRow,
                     connectsTrailingInRow: connectsTrailingInRow,
                     wrapsFromPreviousRow: wrapsFromPreviousRow,
-                    wrapsToNextRow: wrapsToNextRow
+                    wrapsToNextRow: wrapsToNextRow,
+                    goldStreakLinkLeading: goldStreakLinkLeading,
+                    goldStreakLinkTrailing: goldStreakLinkTrailing,
+                    leadingLinkKind: leadingLinkKind,
+                    trailingLinkKind: trailingLinkKind
                 )
             )
         }
@@ -333,7 +384,8 @@ public enum CalendarMonthEngine {
             totalSteps: totalSteps,
             totalDistanceMeters: totalDistanceMeters,
             elapsedDaysCount: elapsedDaysCount,
-            dailyAverage: dailyAverage
+            dailyAverage: dailyAverage,
+            bestGoldStreakInMonth: bestGoldStreakInMonth
         )
     }
 
@@ -341,12 +393,14 @@ public enum CalendarMonthEngine {
         var jokerSavedKeys: Set<String> = []
         var autoAppliedJokerKeys: Set<String> = []
         var streakLinkedKeys: Set<String> = []
+        var goldLinkedKeys: Set<String> = []
     }
 
     // Mirrors StreakCalculator.compute rules exactly so auto-joker assignment stays identical across views.
     private static func evaluateStreaksAndJokers(
         records: [String: StepDayRecord],
         dailyGoal: Int,
+        goldGoal: Int,
         weeklyJokerLimit: Int,
         todayKey: String,
         calendar: Calendar
@@ -376,6 +430,10 @@ public enum CalendarMonthEngine {
             let steps = record?.steps ?? 0
             let weekID = weekIdentifier(for: key, calendar: calendar)
             let isManualJoker = record?.usedJoker == true
+
+            if steps >= goldGoal {
+                state.goldLinkedKeys.insert(key)
+            }
 
             if steps >= dailyGoal {
                 runningDaily += 1
@@ -434,7 +492,11 @@ public enum CalendarMonthEngine {
             connectsLeadingInRow: false,
             connectsTrailingInRow: false,
             wrapsFromPreviousRow: false,
-            wrapsToNextRow: false
+            wrapsToNextRow: false,
+            goldStreakLinkLeading: false,
+            goldStreakLinkTrailing: false,
+            leadingLinkKind: .none,
+            trailingLinkKind: .none
         )
     }
 

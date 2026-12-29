@@ -84,14 +84,24 @@ public struct AccessoryRectangularStepsView: View {
             ProgressView(value: current.mainRatio)
 
             HStack(spacing: 3) {
-                Image(systemName: "flame.fill")
-                    .font(.caption2)
+                if let compact = snapshot.activeStreak.compactLabelText {
+                    Image(systemName: "flame.fill")
+                        .font(.caption2)
 
-                Text("Série \(max(0, snapshot.dailyStreak))j")
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    Text(compact)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                } else {
+                    Text("Moy. \(ChronoColorScale.formatSteps(max(0, snapshot.weeklyAverage)))")
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

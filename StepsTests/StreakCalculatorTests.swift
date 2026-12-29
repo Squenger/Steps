@@ -41,6 +41,8 @@ final class StreakCalculatorTests: XCTestCase {
 
         XCTAssertEqual(report.currentDailyStreak, 0)
         XCTAssertEqual(report.bestDailyStreak, 0)
+        XCTAssertEqual(report.currentGoldStreak, 0)
+        XCTAssertEqual(report.bestGoldStreak, 0)
         XCTAssertEqual(report.currentWeeklyStreak, 0)
         XCTAssertEqual(report.bestWeeklyStreak, 0)
         XCTAssertEqual(report.jokersRemainingThisWeek, 1)
@@ -288,5 +290,145 @@ final class StreakCalculatorTests: XCTestCase {
         XCTAssertEqual(report.bestDailyStreak, 14)
         XCTAssertEqual(report.currentWeeklyStreak, 1)
         XCTAssertEqual(report.bestWeeklyStreak, 2)
+    }
+
+    func testConsecutiveGoldStreakAndTodayInProgress() {
+        let thursday = makeDate(year: 2026, month: 5, day: 7, hour: 10)
+        var records = makeRecords([
+            ("2026-05-04", 15_000, false),
+            ("2026-05-05", 16_200, false),
+            ("2026-05-06", 15_500, false),
+            ("2026-05-07", 12_000, false)
+        ])
+
+        let inProgress = StreakCalculator.compute(
+            records: records,
+            goals: defaultGoals,
+            referenceDate: thursday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(inProgress.currentDailyStreak, 4)
+        XCTAssertEqual(inProgress.bestDailyStreak, 4)
+        XCTAssertEqual(inProgress.currentGoldStreak, 3)
+        XCTAssertEqual(inProgress.bestGoldStreak, 3)
+
+        records["2026-05-07"]?.steps = 15_000
+        let completed = StreakCalculator.compute(
+            records: records,
+            goals: defaultGoals,
+            referenceDate: thursday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(completed.currentDailyStreak, 4)
+        XCTAssertEqual(completed.currentGoldStreak, 4)
+        XCTAssertEqual(completed.bestGoldStreak, 4)
+    }
+
+    func testNormalGoalAndJokerDaysResetGoldStreakWhilePreservingDailyStreak() {
+        let thursday = makeDate(year: 2026, month: 5, day: 7, hour: 18)
+
+        let normalBreak = StreakCalculator.compute(
+            records: makeRecords([
+                ("2026-05-04", 16_000, false),
+                ("2026-05-05", 15_500, false),
+                ("2026-05-06", 12_000, false),
+                ("2026-05-07", 15_200, false)
+            ]),
+            goals: defaultGoals,
+            referenceDate: thursday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(normalBreak.currentDailyStreak, 4)
+        XCTAssertEqual(normalBreak.bestDailyStreak, 4)
+        XCTAssertEqual(normalBreak.currentGoldStreak, 1)
+        XCTAssertEqual(normalBreak.bestGoldStreak, 2)
+
+        let autoJokerBreak = StreakCalculator.compute(
+            records: makeRecords([
+                ("2026-05-04", 16_000, false),
+                ("2026-05-05", 15_500, false),
+                ("2026-05-06", 4_000, false),
+                ("2026-05-07", 15_200, false)
+            ]),
+            goals: defaultGoals,
+            referenceDate: thursday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(autoJokerBreak.autoAppliedJokerDateKeys, ["2026-05-06"])
+        XCTAssertEqual(autoJokerBreak.currentDailyStreak, 3)
+        XCTAssertEqual(autoJokerBreak.bestDailyStreak, 3)
+        XCTAssertEqual(autoJokerBreak.currentGoldStreak, 1)
+        XCTAssertEqual(autoJokerBreak.bestGoldStreak, 2)
+
+        let manualJokerBreak = StreakCalculator.compute(
+            records: makeRecords([
+                ("2026-05-04", 16_000, false),
+                ("2026-05-05", 15_500, false),
+                ("2026-05-06", 3_000, true),
+                ("2026-05-07", 15_200, false)
+            ]),
+            goals: defaultGoals,
+            referenceDate: thursday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertTrue(manualJokerBreak.autoAppliedJokerDateKeys.isEmpty)
+        XCTAssertEqual(manualJokerBreak.currentDailyStreak, 3)
+        XCTAssertEqual(manualJokerBreak.bestDailyStreak, 3)
+        XCTAssertEqual(manualJokerBreak.currentGoldStreak, 1)
+        XCTAssertEqual(manualJokerBreak.bestGoldStreak, 2)
+    }
+
+    func testGoldStreakBoundary14999Vs15000() {
+        let wednesday = makeDate(year: 2026, month: 5, day: 6, hour: 18)
+        let pastBoundary = StreakCalculator.compute(
+            records: makeRecords([
+                ("2026-05-04", 15_000, false),
+                ("2026-05-05", 14_999, false),
+                ("2026-05-06", 15_000, false)
+            ]),
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(pastBoundary.currentDailyStreak, 3)
+        XCTAssertEqual(pastBoundary.currentGoldStreak, 1)
+        XCTAssertEqual(pastBoundary.bestGoldStreak, 1)
+
+        let todayInProgressBoundary = StreakCalculator.compute(
+            records: makeRecords([
+                ("2026-05-05", 15_000, false),
+                ("2026-05-06", 14_999, false)
+            ]),
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(todayInProgressBoundary.currentDailyStreak, 2)
+        XCTAssertEqual(todayInProgressBoundary.currentGoldStreak, 1)
+        XCTAssertEqual(todayInProgressBoundary.bestGoldStreak, 1)
+    }
+
+    func testBestGoldStreakSurvivesMultipleBreaks() {
+        let tuesdayW20 = makeDate(year: 2026, month: 5, day: 12, hour: 18)
+        let records = makeRecords([
+            ("2026-05-04", 15_000, false),
+            ("2026-05-05", 15_400, false),
+            ("2026-05-06", 16_100, false),
+            ("2026-05-07", 12_000, false),
+            ("2026-05-08", 15_800, false),
+            ("2026-05-09", 2_000, false),
+            ("2026-05-10", 2_500, false),
+            ("2026-05-11", 15_200, false),
+            ("2026-05-12", 15_600, false)
+        ])
+
+        let report = StreakCalculator.compute(
+            records: records,
+            goals: defaultGoals,
+            referenceDate: tuesdayW20,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(report.currentGoldStreak, 2)
+        XCTAssertEqual(report.bestGoldStreak, 3)
     }
 }

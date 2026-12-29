@@ -136,6 +136,10 @@ final class CalendarMonthEngineTests: XCTestCase {
             XCTAssertEqual(byKey[key]?.isJokerSaved, false)
             XCTAssertEqual(byKey[key]?.streakLinkLeading, false)
             XCTAssertEqual(byKey[key]?.streakLinkTrailing, false)
+            XCTAssertEqual(byKey[key]?.goldStreakLinkLeading, false)
+            XCTAssertEqual(byKey[key]?.goldStreakLinkTrailing, false)
+            XCTAssertEqual(byKey[key]?.leadingLinkKind, .none)
+            XCTAssertEqual(byKey[key]?.trailingLinkKind, .none)
         }
         for day in 11...31 {
             let key = String(format: "2026-12-%02d", day)
@@ -148,6 +152,7 @@ final class CalendarMonthEngineTests: XCTestCase {
         XCTAssertEqual(summary.goldDaysCount, 0)
         XCTAssertEqual(summary.jokerDaysCount, 0)
         XCTAssertEqual(summary.bestStreakInMonth, 0)
+        XCTAssertEqual(summary.bestGoldStreakInMonth, 0)
         XCTAssertEqual(summary.totalSteps, 0)
         XCTAssertEqual(summary.totalDistanceMeters, 0)
         XCTAssertEqual(summary.elapsedDaysCount, 10)
@@ -553,6 +558,181 @@ final class CalendarMonthEngineTests: XCTestCase {
         XCTAssertEqual(futureMonth.totalDistanceMeters, 0)
         XCTAssertEqual(futureMonth.goalDaysCount, 0)
         XCTAssertEqual(futureMonth.bestStreakInMonth, 0)
+        XCTAssertEqual(futureMonth.bestGoldStreakInMonth, 0)
         XCTAssertTrue(futureMonth.weeks.flatMap { $0 }.filter { $0.isInMonth }.allSatisfy { $0.status == .future })
+    }
+
+    func testConsecutiveGoldDaysAndMixedSeamLinkKinds() {
+        let records: [String: StepDayRecord] = [
+            // Mon W19 (green) -> Tue (gold) -> Wed (gold) -> Thu (green)
+            "2026-05-04": makeRecord("2026-05-04", steps: 12_000),
+            "2026-05-05": makeRecord("2026-05-05", steps: 15_500),
+            "2026-05-06": makeRecord("2026-05-06", steps: 16_000),
+            "2026-05-07": makeRecord("2026-05-07", steps: 11_000)
+        ]
+
+        let summary = CalendarMonthEngine.monthCalendar(
+            monthOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: makeDate(year: 2026, month: 5, day: 7),
+            calendar: Self.parisCalendar
+        )
+        let byKey = cellsByKey(from: summary)
+
+        let mon = byKey["2026-05-04"]
+        XCTAssertEqual(mon?.goldStreakLinkLeading, false)
+        XCTAssertEqual(mon?.goldStreakLinkTrailing, false)
+        XCTAssertEqual(mon?.leadingLinkKind, .none)
+        XCTAssertEqual(mon?.trailingLinkKind, .normal)
+
+        let tue = byKey["2026-05-05"]
+        XCTAssertEqual(tue?.goldStreakLinkLeading, false)
+        XCTAssertEqual(tue?.goldStreakLinkTrailing, true)
+        XCTAssertEqual(tue?.leadingLinkKind, .normal)
+        XCTAssertEqual(tue?.trailingLinkKind, .gold)
+
+        let wed = byKey["2026-05-06"]
+        XCTAssertEqual(wed?.goldStreakLinkLeading, true)
+        XCTAssertEqual(wed?.goldStreakLinkTrailing, false)
+        XCTAssertEqual(wed?.leadingLinkKind, .gold)
+        XCTAssertEqual(wed?.trailingLinkKind, .normal)
+
+        let thu = byKey["2026-05-07"]
+        XCTAssertEqual(thu?.goldStreakLinkLeading, false)
+        XCTAssertEqual(thu?.goldStreakLinkTrailing, false)
+        XCTAssertEqual(thu?.leadingLinkKind, .normal)
+        XCTAssertEqual(thu?.trailingLinkKind, .none)
+
+        XCTAssertEqual(summary.bestStreakInMonth, 4)
+        XCTAssertEqual(summary.bestGoldStreakInMonth, 2)
+    }
+
+    func testGoldJokerGoldUsesNormalLinksAndDoesNotExtendGoldStreak() {
+        let records: [String: StepDayRecord] = [
+            "2026-05-04": makeRecord("2026-05-04", steps: 16_000),
+            "2026-05-05": makeRecord("2026-05-05", steps: 4_000),
+            "2026-05-06": makeRecord("2026-05-06", steps: 16_000)
+        ]
+
+        let summary = CalendarMonthEngine.monthCalendar(
+            monthOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: makeDate(year: 2026, month: 5, day: 7),
+            calendar: Self.parisCalendar
+        )
+        let byKey = cellsByKey(from: summary)
+
+        let mon = byKey["2026-05-04"]
+        XCTAssertEqual(mon?.streakLinkTrailing, true)
+        XCTAssertEqual(mon?.goldStreakLinkTrailing, false)
+        XCTAssertEqual(mon?.trailingLinkKind, .normal)
+
+        let tue = byKey["2026-05-05"]
+        XCTAssertEqual(tue?.status, .jokerSaved)
+        XCTAssertEqual(tue?.isAutoJoker, true)
+        XCTAssertEqual(tue?.goldStreakLinkLeading, false)
+        XCTAssertEqual(tue?.goldStreakLinkTrailing, false)
+        XCTAssertEqual(tue?.leadingLinkKind, .normal)
+        XCTAssertEqual(tue?.trailingLinkKind, .normal)
+
+        let wed = byKey["2026-05-06"]
+        XCTAssertEqual(wed?.streakLinkLeading, true)
+        XCTAssertEqual(wed?.goldStreakLinkLeading, false)
+        XCTAssertEqual(wed?.leadingLinkKind, .normal)
+
+        XCTAssertEqual(summary.bestGoldStreakInMonth, 1)
+    }
+
+    func testGoldRowWrapAndMidWeekMonthStartSuppressesLeadingGoldLink() {
+        // May 31, 2026 is Sunday; Jun 1, 2026 is Monday.
+        // Nov 30, 2026 is Monday; Dec 1, 2026 is Tuesday.
+        let records: [String: StepDayRecord] = [
+            "2026-05-31": makeRecord("2026-05-31", steps: 16_000),
+            "2026-06-01": makeRecord("2026-06-01", steps: 16_200),
+            "2026-11-30": makeRecord("2026-11-30", steps: 16_000),
+            "2026-12-01": makeRecord("2026-12-01", steps: 16_500)
+        ]
+
+        let mayFromJune = CalendarMonthEngine.monthCalendar(
+            monthOffset: -1,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: makeDate(year: 2026, month: 6, day: 3),
+            calendar: Self.parisCalendar
+        )
+        let may31 = cellsByKey(from: mayFromJune)["2026-05-31"]
+        XCTAssertEqual(may31?.weekdayIndex, 6)
+        XCTAssertEqual(may31?.wrapsToNextRow, true)
+        XCTAssertEqual(may31?.goldStreakLinkTrailing, true)
+        XCTAssertEqual(may31?.trailingLinkKind, .gold)
+
+        let juneSummary = CalendarMonthEngine.monthCalendar(
+            monthOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: makeDate(year: 2026, month: 6, day: 3),
+            calendar: Self.parisCalendar
+        )
+        let june1 = cellsByKey(from: juneSummary)["2026-06-01"]
+        XCTAssertEqual(june1?.weekdayIndex, 0)
+        XCTAssertEqual(june1?.wrapsFromPreviousRow, true)
+        XCTAssertEqual(june1?.goldStreakLinkLeading, true)
+        XCTAssertEqual(june1?.leadingLinkKind, .gold)
+
+        let decSummary = CalendarMonthEngine.monthCalendar(
+            monthOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: makeDate(year: 2026, month: 12, day: 5),
+            calendar: Self.parisCalendar
+        )
+        let dec1 = cellsByKey(from: decSummary)["2026-12-01"]
+        XCTAssertEqual(dec1?.weekdayIndex, 1)
+        XCTAssertEqual(dec1?.dayNumber, 1)
+        XCTAssertEqual(dec1?.goldStreakLinkLeading, true)
+        XCTAssertEqual(dec1?.connectsLeadingInRow, false)
+        XCTAssertEqual(dec1?.wrapsFromPreviousRow, false)
+        XCTAssertEqual(dec1?.leadingLinkKind, .none)
+    }
+
+    func testBestGoldStreakInMonthTracksLongestRunAcrossBreaks() {
+        let records: [String: StepDayRecord] = [
+            // Run 1: 2 gold days
+            "2026-06-01": makeRecord("2026-06-01", steps: 15_000),
+            "2026-06-02": makeRecord("2026-06-02", steps: 15_500),
+            // Break: normal goal day
+            "2026-06-03": makeRecord("2026-06-03", steps: 12_000),
+            // Run 2: 3 gold days
+            "2026-06-04": makeRecord("2026-06-04", steps: 16_000),
+            "2026-06-05": makeRecord("2026-06-05", steps: 15_200),
+            "2026-06-06": makeRecord("2026-06-06", steps: 16_100),
+            // Break: auto-joker
+            "2026-06-07": makeRecord("2026-06-07", steps: 3_000),
+            // Run 3: 1 gold day (today)
+            "2026-06-08": makeRecord("2026-06-08", steps: 15_000),
+            // Future gold record ignored
+            "2026-06-09": makeRecord("2026-06-09", steps: 18_000)
+        ]
+
+        let summary = CalendarMonthEngine.monthCalendar(
+            monthOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: makeDate(year: 2026, month: 6, day: 8),
+            calendar: Self.parisCalendar
+        )
+        let byKey = cellsByKey(from: summary)
+
+        XCTAssertEqual(summary.goldDaysCount, 6)
+        XCTAssertEqual(summary.bestStreakInMonth, 7)
+        XCTAssertEqual(summary.bestGoldStreakInMonth, 3)
+
+        XCTAssertEqual(byKey["2026-06-09"]?.status, .future)
+        XCTAssertEqual(byKey["2026-06-09"]?.goldStreakLinkLeading, false)
+        XCTAssertEqual(byKey["2026-06-09"]?.goldStreakLinkTrailing, false)
+        XCTAssertEqual(byKey["2026-06-09"]?.leadingLinkKind, .none)
+        XCTAssertEqual(byKey["2026-06-09"]?.trailingLinkKind, .none)
     }
 }

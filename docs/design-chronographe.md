@@ -33,6 +33,10 @@ L'anneau principal passe continûment du rouge au vert en faisant varier la tein
 
 Au-delà de 100 % de l'objectif principal, un second anneau doré prend le relais jusqu'à l'objectif Gold (`#C89B2B` vers `#F2D272`, puis `#B8871B`). Le même code couleur s'applique dans l'écran principal, dans les widgets et dans les barres de la vue hebdomadaire pour garder un repère identique d'un écran à l'autre.
 
+## Liaisons du calendrier Statistiques
+
+Dans le calendrier mensuel de l'onglet Statistiques, le trait qui relie deux jours consécutifs change selon le type de série. Une liaison de série normale est tracée en émeraude entre deux jours valides, et en violet doux (`#7C52D6`) lorsqu'un jour sauvé au joker intervient. Une liaison de série dorée utilise le dégradé doré `goldGradient` avec un halo doré léger, uniquement entre deux jours consécutifs ayant atteint le palier doré.
+
 ## Typographie et lecture des chiffres
 
 Le compteur de pas utilise les chiffres tabulaires pour éviter que le nombre ne tremble pendant la marche lors des mises à jour `CMPedometer`. La fonction `ChronoColorScale.formatSteps` insère une espace ASCII entre les milliers afin que l'affichage reste identique quels que soient les réglages régionaux iOS et les tests unitaires.

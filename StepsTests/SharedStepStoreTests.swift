@@ -161,6 +161,69 @@ final class SharedStepStoreTests: XCTestCase {
         )
         store.saveSnapshot(snapshot)
         XCTAssertEqual(store.loadSnapshot(), snapshot)
+        XCTAssertEqual(store.loadSnapshot()?.goldStreak, 0)
+    }
+
+    func testLegacyWidgetSnapshotWithoutGoldStreakDecodesAsZero() throws {
+        let updatedAt = Date(timeIntervalSince1970: 1_778_060_000)
+        let legacyJSON = """
+        {
+          "dateKey": "2026-05-06",
+          "todaySteps": 8400,
+          "dailyGoal": 12000,
+          "goldGoal": 18000,
+          "weeklyAverageGoal": 11000,
+          "weeklyAverage": 10200,
+          "dailyStreak": 6,
+          "weeklyStreak": 1,
+          "jokersRemaining": 2,
+          "usedJokerToday": false,
+          "lastUpdated": \(updatedAt.timeIntervalSinceReferenceDate)
+        }
+        """
+        let data = try XCTUnwrap(legacyJSON.data(using: .utf8))
+        let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: data)
+
+        XCTAssertEqual(decoded.dateKey, "2026-05-06")
+        XCTAssertEqual(decoded.todaySteps, 8_400)
+        XCTAssertEqual(decoded.dailyGoal, 12_000)
+        XCTAssertEqual(decoded.goldGoal, 18_000)
+        XCTAssertEqual(decoded.weeklyAverageGoal, 11_000)
+        XCTAssertEqual(decoded.weeklyAverage, 10_200)
+        XCTAssertEqual(decoded.dailyStreak, 6)
+        XCTAssertEqual(decoded.weeklyStreak, 1)
+        XCTAssertEqual(decoded.jokersRemaining, 2)
+        XCTAssertFalse(decoded.usedJokerToday)
+        XCTAssertEqual(decoded.goldStreak, 0)
+        XCTAssertEqual(decoded.activeStreak, .standard(days: 6))
+        XCTAssertEqual(
+            decoded.lastUpdated.timeIntervalSinceReferenceDate,
+            updatedAt.timeIntervalSinceReferenceDate,
+            accuracy: 0.001
+        )
+    }
+
+    func testWidgetSnapshotRoundTripWithNonZeroGoldStreak() {
+        let snapshot = WidgetSnapshot(
+            dateKey: "2026-05-08",
+            todaySteps: 16_200,
+            dailyGoal: 10_000,
+            goldGoal: 15_000,
+            weeklyAverageGoal: 10_000,
+            weeklyAverage: 12_400,
+            dailyStreak: 9,
+            weeklyStreak: 2,
+            jokersRemaining: 1,
+            usedJokerToday: false,
+            goldStreak: 4,
+            lastUpdated: Date(timeIntervalSince1970: 1_778_232_800)
+        )
+        store.saveSnapshot(snapshot)
+
+        let loaded = store.loadSnapshot()
+        XCTAssertEqual(loaded, snapshot)
+        XCTAssertEqual(loaded?.goldStreak, 4)
+        XCTAssertEqual(loaded?.activeStreak, .gold(days: 4))
     }
 
     func testMilestonePersistenceAndPruningOlderThan30Days() {

@@ -275,17 +275,17 @@ public final class PedometerService: @unchecked Sendable {
         let todayKey = DateKey.string(from: now, calendar: calendar)
 
         let historicalWeeks: [(offset: Int, values: [Int])] = [
-            // Six weeks ago: green/gold streak with Thu auto-joker bridging Wed–Fri.
-            (-6, [10_320, 11_480, 15_640, 8_190, 10_760, 12_150, 10_490]),
+            // Six weeks ago: Tue–Wed gold streak with Thu auto-joker bridging Wed–Fri.
+            (-6, [10_320, 15_480, 15_640, 8_190, 10_760, 12_150, 10_490]),
             // Five weeks ago: Gold Tue, Thu auto-joker followed by Fri rest day, weekend rebound.
             (-5, [10_210, 15_280, 10_640, 6_450, 7_180, 10_360, 11_420]),
-            // Four weeks ago: Gold Tue/Sat with Thu auto-joker bridging Wed–Fri.
-            (-4, [12_480, 15_890, 10_540, 9_120, 10_680, 16_120, 10_290]),
-            // Three weeks ago: Wed auto-joker, Gold Fri, Sat–Sun rest so week -2 begins fresh.
-            (-3, [10_450, 11_210, 7_840, 10_830, 15_190, 6_920, 5_840])
+            // Four weeks ago: Gold Tue, Thu auto-joker bridging Wed–Fri, Sat–Sun gold streak wrapping into week -3.
+            (-4, [12_480, 15_890, 10_540, 9_120, 10_680, 16_120, 15_340]),
+            // Three weeks ago: Mon gold completes 3-day Sat–Mon wrap, Wed auto-joker, Gold Fri, Sat–Sun rest.
+            (-3, [15_450, 11_210, 7_840, 10_830, 15_190, 6_920, 5_840])
         ]
-        // Two weeks ago: Tue Gold (15 420) and Thu (12 750); Tue–Sun starts the 12-day streak.
-        let twoWeeksAgoValues = [9_840, 15_420, 10_460, 12_750, 10_880, 10_240, 10_620]
+        // Two weeks ago: Tue–Thu 3-day gold streak (15 420, 15 860, 16 250); Tue–Sun starts the active streak.
+        let twoWeeksAgoValues = [9_840, 15_420, 15_860, 16_250, 10_880, 10_240, 10_620]
         // Previous week: sums to 67 060 (9 580/day avg); Sun uses 1 auto-joker to preserve the streak.
         let previousWeekValues = [10_180, 10_410, 10_260, 10_120, 10_340, 10_190, 5_560]
         // Current week past days (Mon–Sat): mirrors Chronographe V2 mockup values before today.

@@ -7,6 +7,8 @@ public struct StreakReport: Equatable, Sendable {
     public let bestWeeklyStreak: Int
     public let jokersRemainingThisWeek: Int
     public let autoAppliedJokerDateKeys: Set<String>
+    public let currentGoldStreak: Int
+    public let bestGoldStreak: Int
 
     public init(
         currentDailyStreak: Int,
@@ -14,7 +16,9 @@ public struct StreakReport: Equatable, Sendable {
         currentWeeklyStreak: Int,
         bestWeeklyStreak: Int,
         jokersRemainingThisWeek: Int,
-        autoAppliedJokerDateKeys: Set<String>
+        autoAppliedJokerDateKeys: Set<String>,
+        currentGoldStreak: Int = 0,
+        bestGoldStreak: Int = 0
     ) {
         self.currentDailyStreak = currentDailyStreak
         self.bestDailyStreak = bestDailyStreak
@@ -22,6 +26,8 @@ public struct StreakReport: Equatable, Sendable {
         self.bestWeeklyStreak = bestWeeklyStreak
         self.jokersRemainingThisWeek = jokersRemainingThisWeek
         self.autoAppliedJokerDateKeys = autoAppliedJokerDateKeys
+        self.currentGoldStreak = currentGoldStreak
+        self.bestGoldStreak = bestGoldStreak
     }
 }
 
@@ -33,6 +39,7 @@ public enum StreakCalculator {
         calendar: Calendar = DateKey.isoCalendar
     ) -> StreakReport {
         let dailyGoal = max(1, goals.dailyGoal)
+        let goldGoal = max(dailyGoal + 1, goals.goldGoal)
         let weeklyAverageGoal = max(1, goals.weeklyAverageGoal)
         let weeklyJokerLimit = max(0, goals.weeklyJokerLimit)
         let todayKey = DateKey.string(from: referenceDate, calendar: calendar)
@@ -50,7 +57,9 @@ public enum StreakCalculator {
                 currentWeeklyStreak: 0,
                 bestWeeklyStreak: 0,
                 jokersRemainingThisWeek: weeklyJokerLimit,
-                autoAppliedJokerDateKeys: []
+                autoAppliedJokerDateKeys: [],
+                currentGoldStreak: 0,
+                bestGoldStreak: 0
             )
         }
 
@@ -66,6 +75,8 @@ public enum StreakCalculator {
         var autoAppliedJokerDateKeys: Set<String> = []
         var runningDaily = 0
         var bestDaily = 0
+        var runningGold = 0
+        var bestGold = 0
 
         var key = earliestKey
         while key <= todayKey {
@@ -95,6 +106,16 @@ public enum StreakCalculator {
                 }
             }
 
+            if steps >= goldGoal {
+                runningGold += 1
+                bestGold = max(bestGold, runningGold)
+            } else if key == todayKey {
+                // Today is still in progress: keep active gold streak intact without incrementing or resetting.
+            } else {
+                // Strictly consecutive gold days only: neither normal-goal days nor jokers extend a gold streak.
+                runningGold = 0
+            }
+
             let nextKey = DateKey.addingDays(1, to: key, calendar: calendar)
             guard nextKey > key else { break }
             key = nextKey
@@ -121,7 +142,9 @@ public enum StreakCalculator {
             currentWeeklyStreak: currentWeekly,
             bestWeeklyStreak: bestWeekly,
             jokersRemainingThisWeek: jokersRemainingThisWeek,
-            autoAppliedJokerDateKeys: autoAppliedJokerDateKeys
+            autoAppliedJokerDateKeys: autoAppliedJokerDateKeys,
+            currentGoldStreak: runningGold,
+            bestGoldStreak: bestGold
         )
     }
 

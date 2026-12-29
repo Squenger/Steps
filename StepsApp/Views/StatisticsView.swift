@@ -241,9 +241,27 @@ public struct StatisticsView: View {
     }
 
     private func bestStreakKpiColumn(summary: CalendarMonthSummary) -> some View {
-        let sublabel = viewModel.selectedMonthOffset == 0
-            ? "En cours : \(viewModel.streaks.currentDailyStreak)j"
-            : "Sur le mois"
+        let hasGoldStreak = summary.bestGoldStreakInMonth > 0
+        let flameColor: Color
+        if hasGoldStreak {
+            flameColor = ChronoColorScale.goldAccent
+        } else if summary.bestStreakInMonth > 0 {
+            flameColor = ChronoColorScale.goalGreen
+        } else {
+            flameColor = ChronoColorScale.tertiaryText
+        }
+
+        let sublabel: String
+        let sublabelColor: Color
+        if hasGoldStreak {
+            sublabel = "Dorée : \(summary.bestGoldStreakInMonth)j"
+            sublabelColor = ChronoColorScale.goldAccent
+        } else {
+            sublabel = viewModel.selectedMonthOffset == 0
+                ? "En cours : \(viewModel.streaks.currentDailyStreak)j"
+                : "Sur le mois"
+            sublabelColor = ChronoColorScale.secondaryText
+        }
 
         return VStack(alignment: .leading, spacing: 5) {
             Text("Série max")
@@ -254,11 +272,7 @@ public struct StatisticsView: View {
             HStack(spacing: 4) {
                 Image(systemName: "flame.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(
-                        summary.bestStreakInMonth > 0
-                            ? ChronoColorScale.goldAccent
-                            : ChronoColorScale.tertiaryText
-                    )
+                    .foregroundStyle(flameColor)
 
                 Text("\(summary.bestStreakInMonth)j")
                     .font(.system(size: 24, weight: .semibold))
@@ -269,9 +283,9 @@ public struct StatisticsView: View {
             .minimumScaleFactor(0.75)
 
             Text(sublabel)
-                .font(.system(size: 11))
+                .font(.system(size: 11, weight: hasGoldStreak ? .medium : .regular))
                 .monospacedDigit()
-                .foregroundStyle(ChronoColorScale.secondaryText)
+                .foregroundStyle(sublabelColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
@@ -407,24 +421,22 @@ public struct StatisticsView: View {
     }
 
     private func streakConnectorLayer(for cell: CalendarDayCell) -> some View {
-        let tint = connectorTint(for: cell.status)
-        let ribbonOpacity = cell.status == .jokerSaved ? 0.16 : 0.18
-        let lineOpacity = 0.55
+        let normalTint = cell.status == .jokerSaved
+            ? ChronoColorScale.jokerVioletSoft
+            : ChronoColorScale.goalGreen
 
         return HStack(spacing: 0) {
             connectorHalf(
-                tint: tint,
-                ribbonOpacity: ribbonOpacity,
-                lineOpacity: lineOpacity,
+                kind: cell.leadingLinkKind,
+                normalTint: normalTint,
                 isSolid: cell.connectsLeadingInRow,
                 isFading: cell.wrapsFromPreviousRow,
                 fadeFromLeading: true
             )
 
             connectorHalf(
-                tint: tint,
-                ribbonOpacity: ribbonOpacity,
-                lineOpacity: lineOpacity,
+                kind: cell.trailingLinkKind,
+                normalTint: normalTint,
                 isSolid: cell.connectsTrailingInRow,
                 isFading: cell.wrapsToNextRow,
                 fadeFromLeading: false
@@ -437,53 +449,103 @@ public struct StatisticsView: View {
 
     @ViewBuilder
     private func connectorHalf(
-        tint: Color,
-        ribbonOpacity: Double,
-        lineOpacity: Double,
+        kind: CalendarStreakLinkKind,
+        normalTint: Color,
         isSolid: Bool,
         isFading: Bool,
         fadeFromLeading: Bool
     ) -> some View {
-        if isSolid {
-            ZStack {
-                Rectangle()
-                    .fill(tint.opacity(ribbonOpacity))
-                    .frame(height: 22)
+        let start: UnitPoint = fadeFromLeading ? .leading : .trailing
+        let end: UnitPoint = fadeFromLeading ? .trailing : .leading
 
-                Rectangle()
-                    .fill(tint.opacity(lineOpacity))
-                    .frame(height: 2)
-            }
-            .frame(maxWidth: .infinity)
-        } else if isFading {
-            let start: UnitPoint = fadeFromLeading ? .leading : .trailing
-            let end: UnitPoint = fadeFromLeading ? .trailing : .leading
-            ZStack {
-                Rectangle()
-                    .fill(
-                        LinearGradient(
-                            colors: [.clear, tint.opacity(ribbonOpacity)],
-                            startPoint: start,
-                            endPoint: end
-                        )
-                    )
-                    .frame(height: 22)
-
-                Rectangle()
-                    .fill(
-                        LinearGradient(
-                            colors: [.clear, tint.opacity(lineOpacity)],
-                            startPoint: start,
-                            endPoint: end
-                        )
-                    )
-                    .frame(height: 2)
-            }
-            .frame(maxWidth: .infinity)
-        } else {
+        switch kind {
+        case .none:
             Color.clear
                 .frame(maxWidth: .infinity)
                 .frame(height: 22)
+
+        case .gold:
+            if isSolid {
+                ZStack {
+                    Rectangle()
+                        .fill(ChronoColorScale.goldAccent.opacity(0.24))
+                        .frame(height: 22)
+
+                    Rectangle()
+                        .fill(ChronoColorScale.goldGradient)
+                        .opacity(0.95)
+                        .frame(height: 3)
+                }
+                .frame(maxWidth: .infinity)
+            } else if isFading {
+                ZStack {
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [.clear, ChronoColorScale.goldAccent.opacity(0.24)],
+                                startPoint: start,
+                                endPoint: end
+                            )
+                        )
+                        .frame(height: 22)
+
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [.clear, ChronoColorScale.goldLight],
+                                startPoint: start,
+                                endPoint: end
+                            )
+                        )
+                        .frame(height: 3)
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 22)
+            }
+
+        case .normal:
+            if isSolid {
+                ZStack {
+                    Rectangle()
+                        .fill(normalTint.opacity(0.16))
+                        .frame(height: 22)
+
+                    Rectangle()
+                        .fill(normalTint.opacity(0.55))
+                        .frame(height: 2)
+                }
+                .frame(maxWidth: .infinity)
+            } else if isFading {
+                ZStack {
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [.clear, normalTint.opacity(0.16)],
+                                startPoint: start,
+                                endPoint: end
+                            )
+                        )
+                        .frame(height: 22)
+
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [.clear, normalTint.opacity(0.55)],
+                                startPoint: start,
+                                endPoint: end
+                            )
+                        )
+                        .frame(height: 2)
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 22)
+            }
         }
     }
 
@@ -603,55 +665,47 @@ public struct StatisticsView: View {
             .accessibilityHidden(true)
     }
 
-    private func connectorTint(for status: CalendarDayStatus) -> Color {
-        switch status {
-        case .goldReached:
-            return ChronoColorScale.goldAccent
-        case .goalReached:
-            return ChronoColorScale.goalGreen
-        case .jokerSaved:
-            return ChronoColorScale.jokerVioletSoft
-        case .future, .empty, .missed:
-            return .clear
-        }
-    }
-
     // MARK: - Compact Legend Row
 
     private var calendarLegend: some View {
-        HStack(spacing: 12) {
-            legendItem(label: "Objectif") {
-                Circle()
-                    .fill(ChronoColorScale.goalGreen.opacity(0.35))
-                    .overlay(
-                        Circle()
-                            .strokeBorder(ChronoColorScale.goalGreen, lineWidth: 1.2)
-                    )
-                    .frame(width: 9, height: 9)
-            }
-
-            legendItem(label: "Jour doré") {
-                Circle()
-                    .fill(ChronoColorScale.goldGradient)
-                    .frame(width: 9, height: 9)
-            }
-
-            legendItem(label: "Joker") {
-                Image(systemName: "shield.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(ChronoColorScale.jokerViolet)
-            }
-
-            legendItem(label: "Série") {
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [ChronoColorScale.goalGreen, ChronoColorScale.goldAccent],
-                            startPoint: .leading,
-                            endPoint: .trailing
+        VStack(spacing: 7) {
+            HStack(spacing: 14) {
+                legendItem(label: "Objectif") {
+                    Circle()
+                        .fill(ChronoColorScale.goalGreen.opacity(0.35))
+                        .overlay(
+                            Circle()
+                                .strokeBorder(ChronoColorScale.goalGreen, lineWidth: 1.2)
                         )
-                    )
-                    .frame(width: 18, height: 4)
+                        .frame(width: 9, height: 9)
+                }
+
+                legendItem(label: "Jour doré") {
+                    Circle()
+                        .fill(ChronoColorScale.goldGradient)
+                        .frame(width: 9, height: 9)
+                }
+
+                legendItem(label: "Joker") {
+                    Image(systemName: "shield.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(ChronoColorScale.jokerViolet)
+                        .accessibilityHidden(true)
+                }
+            }
+
+            HStack(spacing: 16) {
+                legendItem(label: "Série") {
+                    Capsule()
+                        .fill(ChronoColorScale.goalGreen)
+                        .frame(width: 18, height: 3)
+                }
+
+                legendItem(label: "Série dorée") {
+                    Capsule()
+                        .fill(ChronoColorScale.goldGradient)
+                        .frame(width: 18, height: 3.5)
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -1085,8 +1139,12 @@ public struct StatisticsView: View {
             break
         }
 
-        if cell.status.isStreakParticipating && (cell.streakLinkLeading || cell.streakLinkTrailing) {
-            parts.append("fait partie d'une série")
+        if cell.status.isStreakParticipating {
+            if cell.goldStreakLinkLeading || cell.goldStreakLinkTrailing {
+                parts.append("fait partie d'une série dorée")
+            } else if cell.streakLinkLeading || cell.streakLinkTrailing {
+                parts.append("fait partie d'une série")
+            }
         }
 
         return parts.joined(separator: ", ")

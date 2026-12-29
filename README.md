@@ -8,13 +8,13 @@ L'application lit le compteur en temps réel lorsqu'elle est ouverte et conserve
 
 Par défaut, l'objectif quotidien est fixé à 10 000 pas, l'objectif doré (« Jour doré ») à 15 000 pas, l'objectif de moyenne hebdomadaire à 10 000 pas par jour et la limite de jokers à 1 jour par semaine. Tous ces seuils sont réglables dans l'application.
 
-Les widgets (petit, moyen et écran verrouillé) affichent un anneau dont la teinte suit la progression jusqu'à l'objectif principal, puis un anneau doré jusqu'au palier bonus. Un bouton « Actualiser » (`AppIntent` iOS 17) force la mise à jour sans ouvrir l'application.
+Les widgets (petit, moyen et écran verrouillé) affichent un anneau dont la teinte suit la progression jusqu'à l'objectif principal, puis un anneau doré jusqu'au palier bonus. Lorsqu'une série est en cours, le widget moyen (`Série dorée : X jours` ou `Série : X jours`) et le widget de l'écran verrouillé l'affichent. Un bouton « Actualiser » (`AppIntent` iOS 17) force la mise à jour sans ouvrir l'application.
 
-Le suivi inclut aussi des règles de notification configurables (rappels conditionnels, alerte de série en danger en soirée, félicitations quand l'objectif est atteint), une vue semaine complète du lundi au dimanche avec comparaison à la semaine précédente, ainsi que deux séries distinctes (quotidienne avec jour joker et hebdomadaire sur la moyenne).
+Le suivi inclut aussi des règles de notification configurables (rappels conditionnels, alerte de série en danger en soirée, félicitations quand l'objectif est atteint), une vue semaine complète du lundi au dimanche avec comparaison à la semaine précédente, ainsi que trois séries : quotidienne (avec jour joker), dorée (jours consécutifs ayant atteint le palier doré, sans prolongation par un jour simple ni par un joker) et hebdomadaire sur la moyenne.
 
 Dans l'écran Aujourd'hui, la distance en kilomètres et les étages montés s'affichent directement sous le cadran, suivis d'un histogramme horaire en dégradé continu (de ≤ 300 pas/h en rouge jusqu'à ≥ 2 000 pas/h en vert). Dans l'onglet Semaine, toucher l'un des 7 derniers jours ouvre son histogramme heure par heure, et le pied de page indique la distance totale parcourue sur la semaine.
 
-L'onglet Statistiques affiche un calendrier mensuel que l'on parcourt mois par mois. Les jours où l'objectif est atteint sont verts, ceux du palier bonus sont dorés et les jours sauvés avec un joker portent un marqueur violet. Des liaisons relient les jours consécutifs d'une série. Toucher une date ouvre sa fiche de détail, avec accès à l'histogramme horaire sur les 7 derniers jours.
+L'onglet Statistiques affiche un calendrier mensuel que l'on parcourt mois par mois. Les jours où l'objectif est atteint sont verts, ceux du palier bonus sont dorés et les jours sauvés avec un joker portent un marqueur violet. Des liaisons relient les jours consécutifs d'une série ; un trait doré distinct unit deux jours successifs du palier doré. Toucher une date ouvre sa fiche de détail, avec accès à l'histogramme horaire sur les 7 derniers jours.
 
 ## Structure du dépôt
 

@@ -234,10 +234,107 @@ final class StepMetricsEngineTests: XCTestCase {
         XCTAssertEqual(snapshot.weeklyAverageGoal, 10_000)
         XCTAssertEqual(snapshot.weeklyAverage, 10_000)
         XCTAssertEqual(snapshot.dailyStreak, 2)
+        XCTAssertEqual(snapshot.goldStreak, 0)
+        XCTAssertEqual(snapshot.activeStreak, .standard(days: 2))
         XCTAssertEqual(snapshot.weeklyStreak, 1)
         XCTAssertEqual(snapshot.jokersRemaining, 0)
         XCTAssertTrue(snapshot.usedJokerToday)
         XCTAssertEqual(snapshot.lastUpdated, wednesday)
+    }
+
+    func testBuildSnapshotPopulatesGoldStreak() {
+        let wednesday = makeDate(year: 2026, month: 5, day: 13, hour: 15)
+        let records = makeRecords([
+            ("2026-05-11", 15_500, false),
+            ("2026-05-12", 16_000, false),
+            ("2026-05-13", 12_000, false)
+        ])
+
+        let snapshot = StepMetricsEngine.buildSnapshot(
+            records: records,
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+
+        XCTAssertEqual(snapshot.dailyStreak, 3)
+        XCTAssertEqual(snapshot.goldStreak, 2)
+        XCTAssertEqual(snapshot.activeStreak, .gold(days: 2))
+        XCTAssertTrue(snapshot.activeStreak.isGold)
+        XCTAssertEqual(snapshot.activeStreak.labelText, "Série dorée : 2 jours")
+        XCTAssertEqual(snapshot.activeStreak.compactLabelText, "Série dorée 2j")
+    }
+
+    func testWidgetSnapshotActiveStreakCases() {
+        let baseDate = makeDate(year: 2026, month: 5, day: 13, hour: 15)
+        func makeSnapshot(daily: Int, gold: Int) -> WidgetSnapshot {
+            WidgetSnapshot(
+                dateKey: "2026-05-13",
+                todaySteps: 8_000,
+                dailyGoal: 10_000,
+                goldGoal: 15_000,
+                weeklyAverageGoal: 10_000,
+                weeklyAverage: 10_000,
+                dailyStreak: daily,
+                weeklyStreak: 1,
+                jokersRemaining: 1,
+                usedJokerToday: false,
+                goldStreak: gold,
+                lastUpdated: baseDate
+            )
+        }
+
+        let none = makeSnapshot(daily: 0, gold: 0).activeStreak
+        XCTAssertEqual(none, .none)
+        XCTAssertEqual(none.days, 0)
+        XCTAssertFalse(none.isGold)
+        XCTAssertNil(none.labelText)
+        XCTAssertNil(none.compactLabelText)
+
+        let negative = makeSnapshot(daily: -2, gold: -1).activeStreak
+        XCTAssertEqual(negative, .none)
+
+        let standardOne = makeSnapshot(daily: 1, gold: 0).activeStreak
+        XCTAssertEqual(standardOne, .standard(days: 1))
+        XCTAssertEqual(standardOne.days, 1)
+        XCTAssertFalse(standardOne.isGold)
+        XCTAssertEqual(standardOne.labelText, "Série : 1 jour")
+        XCTAssertEqual(standardOne.compactLabelText, "Série 1j")
+
+        let standardFive = makeSnapshot(daily: 5, gold: 0).activeStreak
+        XCTAssertEqual(standardFive, .standard(days: 5))
+        XCTAssertEqual(standardFive.days, 5)
+        XCTAssertFalse(standardFive.isGold)
+        XCTAssertEqual(standardFive.labelText, "Série : 5 jours")
+        XCTAssertEqual(standardFive.compactLabelText, "Série 5j")
+
+        let goldOne = makeSnapshot(daily: 1, gold: 1).activeStreak
+        XCTAssertEqual(goldOne, .gold(days: 1))
+        XCTAssertEqual(goldOne.days, 1)
+        XCTAssertTrue(goldOne.isGold)
+        XCTAssertEqual(goldOne.labelText, "Série dorée : 1 jour")
+        XCTAssertEqual(goldOne.compactLabelText, "Série dorée 1j")
+
+        let standardOverSingleGold = makeSnapshot(daily: 6, gold: 1).activeStreak
+        XCTAssertEqual(standardOverSingleGold, .standard(days: 6))
+        XCTAssertEqual(standardOverSingleGold.days, 6)
+        XCTAssertFalse(standardOverSingleGold.isGold)
+        XCTAssertEqual(standardOverSingleGold.labelText, "Série : 6 jours")
+        XCTAssertEqual(standardOverSingleGold.compactLabelText, "Série 6j")
+
+        let goldTwoOverDaily = makeSnapshot(daily: 6, gold: 2).activeStreak
+        XCTAssertEqual(goldTwoOverDaily, .gold(days: 2))
+        XCTAssertEqual(goldTwoOverDaily.days, 2)
+        XCTAssertTrue(goldTwoOverDaily.isGold)
+        XCTAssertEqual(goldTwoOverDaily.labelText, "Série dorée : 2 jours")
+        XCTAssertEqual(goldTwoOverDaily.compactLabelText, "Série dorée 2j")
+
+        let goldManyOverDaily = makeSnapshot(daily: 12, gold: 4).activeStreak
+        XCTAssertEqual(goldManyOverDaily, .gold(days: 4))
+        XCTAssertEqual(goldManyOverDaily.days, 4)
+        XCTAssertTrue(goldManyOverDaily.isGold)
+        XCTAssertEqual(goldManyOverDaily.labelText, "Série dorée : 4 jours")
+        XCTAssertEqual(goldManyOverDaily.compactLabelText, "Série dorée 4j")
     }
 
     func testDateKeyWeekDayKeysAroundSpringForwardDST() {

@@ -46,7 +46,7 @@ public struct MediumChronoWidgetView: View {
                 }
                 .frame(width: 96, height: 96)
 
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 7) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Text(ChronoColorScale.formatSteps(max(0, snapshot.todaySteps)))
@@ -75,38 +75,47 @@ public struct MediumChronoWidgetView: View {
                         .fill(ChronoColorScale.hairline)
                         .frame(height: 1)
 
-                    HStack(spacing: 10) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "flame.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(ChronoColorScale.goldAccent)
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let streakLabel = snapshot.activeStreak.labelText {
+                            HStack(spacing: 4) {
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(
+                                        snapshot.activeStreak.isGold
+                                            ? ChronoColorScale.goldAccent
+                                            : ChronoColorScale.goalGreen
+                                    )
 
-                            Text("\(max(0, snapshot.dailyStreak))j")
-                                .font(.system(size: 12, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(ChronoColorScale.primaryText)
-                                .lineLimit(1)
+                                Text(streakLabel)
+                                    .font(.system(size: 12, weight: snapshot.activeStreak.isGold ? .semibold : .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(
+                                        snapshot.activeStreak.isGold
+                                            ? ChronoColorScale.goldAccent
+                                            : ChronoColorScale.primaryText
+                                    )
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.76)
+                            }
                         }
 
-                        Rectangle()
-                            .fill(Color.white.opacity(0.14))
-                            .frame(width: 1, height: 11)
-
-                        HStack(spacing: 3) {
-                            Text("Moy.")
+                        HStack(spacing: 4) {
+                            Text("Moy. sem.")
+                                .font(.system(size: 11))
                                 .foregroundStyle(ChronoColorScale.secondaryText)
 
                             Text(ChronoColorScale.formatSteps(max(0, snapshot.weeklyAverage)))
-                                .fontWeight(.medium)
+                                .font(.system(size: 11, weight: .medium))
                                 .monospacedDigit()
                                 .foregroundStyle(ChronoColorScale.primaryText)
                         }
-                        .font(.system(size: 12))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilitySummary(for: current))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -126,7 +135,9 @@ public struct MediumChronoWidgetView: View {
         .overlay {
             ContainerRelativeShape()
                 .strokeBorder(
-                    isGoldReached ? ChronoColorScale.goldAccent.opacity(0.38) : ChronoColorScale.hairline,
+                    isGoldReached
+                        ? ChronoColorScale.goldAccent.opacity(0.38)
+                        : (snapshot.activeStreak.isGold ? ChronoColorScale.goldAccent.opacity(0.28) : ChronoColorScale.hairline),
                     lineWidth: 1
                 )
         }
@@ -148,5 +159,17 @@ public struct MediumChronoWidgetView: View {
             return "\(goal / 1_000)k"
         }
         return ChronoColorScale.formatSteps(goal)
+    }
+
+    private func accessibilitySummary(for progress: DailyProgress) -> String {
+        var parts = [
+            "\(ChronoColorScale.formatSteps(max(0, snapshot.todaySteps))) pas",
+            statusText(for: progress)
+        ]
+        if let streakLabel = snapshot.activeStreak.labelText {
+            parts.append(streakLabel)
+        }
+        parts.append("Moyenne semaine \(ChronoColorScale.formatSteps(max(0, snapshot.weeklyAverage)))")
+        return parts.joined(separator: ", ")
     }
 }

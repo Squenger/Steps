@@ -282,25 +282,36 @@ public struct TodayView: View {
             HStack(spacing: 0) {
                 metricCell(
                     label: "Série jours",
-                    sublabel: "Record \(streaks.bestDailyStreak)j",
+                    sublabel: streaks.bestGoldStreak > 0
+                        ? "Rec. \(streaks.bestDailyStreak)j • Or \(streaks.bestGoldStreak)j"
+                        : "Record \(streaks.bestDailyStreak)j",
                     sublabelColor: ChronoColorScale.secondaryText
                 ) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "flame.fill")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(
-                                streaks.currentDailyStreak > 0
-                                    ? ChronoColorScale.goldAccent
-                                    : ChronoColorScale.tertiaryText
-                            )
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "flame.fill")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(
+                                    streaks.currentDailyStreak > 0
+                                        ? ChronoColorScale.goldAccent
+                                        : ChronoColorScale.tertiaryText
+                                )
 
-                        Text("\(streaks.currentDailyStreak)j")
-                            .font(.system(size: 22, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(ChronoColorScale.primaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            Text("\(streaks.currentDailyStreak)j")
+                                .font(.system(size: 22, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(ChronoColorScale.primaryText)
+                        }
+
+                        if streaks.currentGoldStreak > 0 {
+                            Text("• \(streaks.currentGoldStreak)j or")
+                                .font(.system(size: 13, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(ChronoColorScale.goldAccent)
+                        }
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 }
                 .padding(.trailing, 14)
 

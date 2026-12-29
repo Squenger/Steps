@@ -280,6 +280,28 @@ public struct WeeklyStatsView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
 
+            if streaks.currentGoldStreak > 0 || streaks.bestGoldStreak > 0 {
+                if streaks.currentGoldStreak > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("Série dorée : \(streaks.currentGoldStreak)j (rec. \(streaks.bestGoldStreak)j)")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.76)
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(ChronoColorScale.goldAccent)
+                } else {
+                    Text("Record doré : \(streaks.bestGoldStreak)j")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(ChronoColorScale.goldAccent.opacity(0.85))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                }
+            }
+
             HStack(spacing: 4) {
                 Image(systemName: "shield")
                     .font(.system(size: 10, weight: .medium))
