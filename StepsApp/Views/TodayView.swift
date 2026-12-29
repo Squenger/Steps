@@ -57,7 +57,11 @@ public struct TodayView: View {
 
                     metricsGrid
 
-                    footerRow
+                    hourlySection
+
+                    if let lastSyncedAt = viewModel.lastSyncedAt {
+                        footerRow(lastSyncedAt: lastSyncedAt)
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
@@ -189,7 +193,59 @@ public struct TodayView: View {
                 .foregroundStyle(statusLineColor)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+
+            quickMetricsStrip
         }
+    }
+
+    private var quickMetricsStrip: some View {
+        let distanceText = ChronoColorScale.formatKilometers(viewModel.todayRecord.distanceMeters)
+        let floors = max(0, viewModel.todayRecord.floorsAscended)
+        let floorsText = "\(floors) \(floors > 1 ? "étages" : "étage")"
+
+        return HStack(spacing: 16) {
+            HStack(spacing: 6) {
+                Image(systemName: "map")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(ChronoColorScale.secondaryText)
+
+                Text(distanceText)
+                    .font(.system(size: 15, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(ChronoColorScale.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+
+            Rectangle()
+                .fill(ChronoColorScale.hairline)
+                .frame(width: 1, height: 16)
+
+            HStack(spacing: 6) {
+                Image(systemName: "stairs")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(ChronoColorScale.secondaryText)
+
+                Text(floorsText)
+                    .font(.system(size: 15, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(ChronoColorScale.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 9)
+        .background(
+            Capsule()
+                .fill(ChronoColorScale.surface)
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(ChronoColorScale.hairline, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(distanceText), \(floorsText)")
     }
 
     private var statusLineText: String {
@@ -386,64 +442,30 @@ public struct TodayView: View {
         }
     }
 
-    private var footerRow: some View {
-        let distanceKM = max(0, viewModel.todayRecord.distanceMeters) / 1000.0
-        let distanceText = String(format: "%.1f km", locale: Locale(identifier: "fr_FR"), distanceKM)
-        let floors = max(0, viewModel.todayRecord.floorsAscended)
-        let floorsText = floors == 1 ? "1 étage" : "\(floors) étages"
+    private var hourlySection: some View {
+        HourlyHistogramView(
+            buckets: viewModel.todayHourlyBuckets,
+            isLoading: viewModel.isLoadingTodayHourly,
+            title: "ACTIVITÉ PAR HEURE",
+            currentHour: Calendar.current.component(.hour, from: Date())
+        )
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(ChronoColorScale.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(ChronoColorScale.hairline, lineWidth: 1)
+        )
+    }
 
-        let metrics = HStack(spacing: 16) {
-            HStack(spacing: 5) {
-                Image(systemName: "map")
-                    .font(.system(size: 12))
-                    .foregroundStyle(ChronoColorScale.tertiaryText)
-
-                Text(distanceText)
-                    .font(.system(size: 13))
-                    .monospacedDigit()
-                    .foregroundStyle(ChronoColorScale.secondaryText)
-            }
-
-            HStack(spacing: 5) {
-                Image(systemName: "stairs")
-                    .font(.system(size: 12))
-                    .foregroundStyle(ChronoColorScale.tertiaryText)
-
-                Text(floorsText)
-                    .font(.system(size: 13))
-                    .monospacedDigit()
-                    .foregroundStyle(ChronoColorScale.secondaryText)
-            }
-        }
-
-        return Group {
-            if let lastSyncedAt = viewModel.lastSyncedAt {
-                let syncText = "Mis à jour à \(formattedTime(lastSyncedAt))"
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        metrics
-                        Spacer(minLength: 8)
-                        Text(syncText)
-                            .font(.system(size: 12))
-                            .monospacedDigit()
-                            .foregroundStyle(ChronoColorScale.tertiaryText)
-                            .lineLimit(1)
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        metrics
-                        Text(syncText)
-                            .font(.system(size: 12))
-                            .monospacedDigit()
-                            .foregroundStyle(ChronoColorScale.tertiaryText)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else {
-                metrics
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
+    private func footerRow(lastSyncedAt: Date) -> some View {
+        Text("Mis à jour à \(formattedTime(lastSyncedAt))")
+            .font(.system(size: 12))
+            .monospacedDigit()
+            .foregroundStyle(ChronoColorScale.tertiaryText)
+            .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private func formattedTime(_ date: Date) -> String {

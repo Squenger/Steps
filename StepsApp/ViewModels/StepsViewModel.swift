@@ -23,6 +23,8 @@ public final class StepsViewModel {
     public var activeAppGroupID: String?
     public var errorMessage: String?
     public var notificationAuthStatus: UNAuthorizationStatus
+    public var todayHourlyBuckets: [HourlyStepBucket]
+    public var isLoadingTodayHourly: Bool = false
 
     #if targetEnvironment(simulator)
     public var simulatedTodaySteps: Int
@@ -32,12 +34,14 @@ public final class StepsViewModel {
     private let pedometer: PedometerService
     private let scheduler: NotificationScheduler
 
+    private var hourlyCacheByDateKey: [String: [HourlyStepBucket]] = [:]
     private var lastLiveStartDateKey: String?
     private var lastWidgetReloadSteps: Int?
     private var lastWidgetReloadTier: DailyTier?
     private var lastNotifEvalDate: Date?
     private var lastNotifEvalSteps: Int?
     private var lastNotifEvalTier: DailyTier?
+    private var lastHourlyRefreshSteps: Int?
 
     public init(
         store: SharedStepStore = .shared,
@@ -54,6 +58,7 @@ public final class StepsViewModel {
         let loadedGoals = store.loadGoals()
         let loadedSettings = store.loadNotificationSettings()
         let loadedToday = loadedRecords[todayKey] ?? StepDayRecord(dateKey: todayKey, steps: 0)
+        let loadedTodayHourly = store.loadHourlySteps(for: todayKey) ?? []
         let initialProgress = StepMetricsEngine.dailyProgress(steps: loadedToday.steps, goals: loadedGoals)
         let initialStreaks = StreakCalculator.compute(records: loadedRecords, goals: loadedGoals, referenceDate: now)
         let initialWeek = StepMetricsEngine.weekSummary(
@@ -80,6 +85,11 @@ public final class StepsViewModel {
         self.activeAppGroupID = store.activeAppGroupID
         self.errorMessage = nil
         self.notificationAuthStatus = .notDetermined
+        self.todayHourlyBuckets = loadedTodayHourly
+        self.isLoadingTodayHourly = false
+        if !loadedTodayHourly.isEmpty {
+            self.hourlyCacheByDateKey[todayKey] = loadedTodayHourly
+        }
 
         #if targetEnvironment(simulator)
         self.simulatedTodaySteps = pedometer.simulatedTodaySteps
@@ -125,6 +135,11 @@ public final class StepsViewModel {
             errorMessage = nil
             recomputeDerivedState(reloadWidget: true, referenceDate: now)
             await evaluateAndApplyNotifications(now: now)
+            store.pruneHourlyCache(referenceDate: now)
+            hourlyCacheByDateKey = hourlyCacheByDateKey.filter {
+                StepMetricsEngine.isWithinShortHistory($0.key, referenceDate: now)
+            }
+            await loadTodayHourly(now: now)
         } catch let error as PedometerError {
             errorMessage = error.errorDescription
             recomputeDerivedState(reloadWidget: false, referenceDate: now)
@@ -135,6 +150,76 @@ public final class StepsViewModel {
 
         authorizationStatus = pedometer.authorizationStatus
         isStepCountingAvailable = pedometer.isStepCountingAvailable
+    }
+
+    public func isHourlyAvailable(for dateKey: String, referenceDate: Date = Date()) -> Bool {
+        StepMetricsEngine.isWithinShortHistory(dateKey, referenceDate: referenceDate)
+    }
+
+    public func loadTodayHourly(now: Date = Date()) async {
+        let todayKey = DateKey.string(from: now)
+        if todayHourlyBuckets.isEmpty,
+           let cached = store.loadHourlySteps(for: todayKey),
+           !cached.isEmpty {
+            todayHourlyBuckets = cached
+            hourlyCacheByDateKey[todayKey] = cached
+        }
+
+        isLoadingTodayHourly = true
+        defer { isLoadingTodayHourly = false }
+
+        do {
+            let fetched = try await pedometer.queryHourlySteps(for: todayKey, now: now)
+            if !fetched.isEmpty {
+                todayHourlyBuckets = fetched
+                hourlyCacheByDateKey[todayKey] = fetched
+                store.saveHourlySteps(fetched, for: todayKey, referenceDate: now)
+                lastHourlyRefreshSteps = todayRecord.steps
+            }
+        } catch {
+            // Keep cached buckets silently.
+        }
+    }
+
+    public func hourlySteps(for dateKey: String, now: Date = Date()) async -> [HourlyStepBucket] {
+        guard StepMetricsEngine.isWithinShortHistory(dateKey, referenceDate: now) else {
+            return []
+        }
+
+        let todayKey = DateKey.string(from: now)
+        if dateKey != todayKey {
+            if let memoryCached = hourlyCacheByDateKey[dateKey], !memoryCached.isEmpty {
+                return memoryCached
+            }
+            if let diskCached = store.loadHourlySteps(for: dateKey), !diskCached.isEmpty {
+                hourlyCacheByDateKey[dateKey] = diskCached
+                return diskCached
+            }
+        }
+
+        do {
+            let fetched = try await pedometer.queryHourlySteps(for: dateKey, now: now)
+            if !fetched.isEmpty {
+                hourlyCacheByDateKey[dateKey] = fetched
+                store.saveHourlySteps(fetched, for: dateKey, referenceDate: now)
+                if dateKey == todayKey {
+                    todayHourlyBuckets = fetched
+                    lastHourlyRefreshSteps = todayRecord.steps
+                }
+                return fetched
+            }
+        } catch {
+            // Fall back to cached buckets below.
+        }
+
+        if let memoryCached = hourlyCacheByDateKey[dateKey], !memoryCached.isEmpty {
+            return memoryCached
+        }
+        if let diskCached = store.loadHourlySteps(for: dateKey), !diskCached.isEmpty {
+            hourlyCacheByDateKey[dateKey] = diskCached
+            return diskCached
+        }
+        return dateKey == todayKey ? todayHourlyBuckets : []
     }
 
     public func stopLiveUpdates() {
@@ -280,6 +365,9 @@ public final class StepsViewModel {
         Task { @MainActor [weak self] in
             await self?.evaluateAndApplyNotifications(now: now)
         }
+        Task { @MainActor [weak self] in
+            await self?.loadTodayHourly(now: Date())
+        }
     }
     #endif
 
@@ -323,6 +411,14 @@ public final class StepsViewModel {
         if lastNotifEvalDate == nil || notifTierChanged || notifStepDelta >= 50 || elapsed >= 60 {
             Task { @MainActor [weak self] in
                 await self?.evaluateAndApplyNotifications(now: now)
+            }
+        }
+
+        let hourlyStepDelta = abs(record.steps - (lastHourlyRefreshSteps ?? Int.min / 2))
+        if !isLoadingTodayHourly && (todayHourlyBuckets.isEmpty || hourlyStepDelta >= 50) {
+            lastHourlyRefreshSteps = record.steps
+            Task { @MainActor [weak self] in
+                await self?.loadTodayHourly(now: now)
             }
         }
     }

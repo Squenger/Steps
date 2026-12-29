@@ -4,6 +4,10 @@ public struct WeeklyStatsView: View {
     @Bindable var viewModel: StepsViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var inspectedDay: DayBreakdown?
+    @State private var inspectedBuckets: [HourlyStepBucket] = []
+    @State private var isLoadingInspectedDay: Bool = false
+
     private static let goalGreen = ChronoColorScale.progressColor(for: 1.0)
 
     public init(viewModel: StepsViewModel) {
@@ -41,6 +45,11 @@ public struct WeeklyStatsView: View {
         .background(ChronoColorScale.background.ignoresSafeArea())
         .refreshable {
             await viewModel.refreshNow()
+        }
+        .sheet(item: $inspectedDay) { day in
+            dayDetailSheet(for: day)
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
         }
     }
 
@@ -307,6 +316,9 @@ public struct WeeklyStatsView: View {
         let safeDaily = max(1, viewModel.goals.dailyGoal)
         let safeGold = max(safeDaily + 1, viewModel.goals.goldGoal)
         let goalTickRatio = min(max(Double(safeDaily) / Double(safeGold), 0.0), 1.0)
+        let hasInspectableDays = summary.days.contains {
+            !$0.isFuture && viewModel.isHourlyAvailable(for: $0.dateKey)
+        }
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -327,17 +339,23 @@ public struct WeeklyStatsView: View {
 
             VStack(spacing: 8) {
                 ForEach(summary.days) { day in
-                    dayRow(day: day, goalTickRatio: goalTickRatio)
+                    dayRow(
+                        day: day,
+                        goalTickRatio: goalTickRatio,
+                        showChevronSlot: hasInspectableDays
+                    )
                 }
             }
             .padding(.horizontal, 12)
         }
     }
 
-    private func dayRow(day: DayBreakdown, goalTickRatio: Double) -> some View {
+    @ViewBuilder
+    private func dayRow(day: DayBreakdown, goalTickRatio: Double, showChevronSlot: Bool) -> some View {
         let isEmptyFuture = day.isFuture && day.steps == 0
+        let canInspect = !day.isFuture && viewModel.isHourlyAvailable(for: day.dateKey)
 
-        return HStack(spacing: 12) {
+        let rowContent = HStack(spacing: 12) {
             Text(day.shortLabel)
                 .font(.system(size: 13, weight: day.isToday ? .semibold : .regular))
                 .foregroundStyle(
@@ -404,6 +422,19 @@ public struct WeeklyStatsView: View {
                     .lineLimit(1)
             }
             .frame(minWidth: 70, alignment: .trailing)
+
+            if showChevronSlot {
+                Group {
+                    if canInspect {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(ChronoColorScale.tertiaryText)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 10, alignment: .trailing)
+            }
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 8)
@@ -417,8 +448,22 @@ public struct WeeklyStatsView: View {
                     )
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(dayAccessibilityLabel(for: day, isEmptyFuture: isEmptyFuture))
+
+        if canInspect {
+            Button {
+                inspectedDay = day
+            } label: {
+                rowContent
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(dayAccessibilityLabel(for: day, isEmptyFuture: isEmptyFuture))
+            .accessibilityHint("Afficher le détail par heure")
+        } else {
+            rowContent
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(dayAccessibilityLabel(for: day, isEmptyFuture: isEmptyFuture))
+        }
     }
 
     @ViewBuilder
@@ -482,6 +527,147 @@ public struct WeeklyStatsView: View {
         return parts.joined(separator: ", ")
     }
 
+    // MARK: - Day Hourly Detail Sheet
+
+    private func dayDetailSheet(for day: DayBreakdown) -> some View {
+        let floors = max(0, day.floorsAscended)
+        let floorsText = "\(floors) \(floors > 1 ? "étages" : "étage")"
+
+        return ZStack {
+            ChronoColorScale.background
+                .ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Text(formattedDayTitle(for: day.dateKey))
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(ChronoColorScale.primaryText)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 8)
+
+                        Button {
+                            inspectedDay = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(ChronoColorScale.secondaryText)
+                                .frame(width: 30, height: 30)
+                                .background(ChronoColorScale.surface, in: Circle())
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(ChronoColorScale.hairline, lineWidth: 1)
+                                )
+                                .frame(width: 36, height: 36)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Fermer")
+                    }
+
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("\(ChronoColorScale.formatSteps(day.steps)) pas")
+                            .font(.system(size: 24, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(ChronoColorScale.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+
+                        Text(tierLabel(for: day.tier))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(tierColor(for: day.tier))
+                            .lineLimit(1)
+                    }
+
+                    HStack(spacing: 14) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "map")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(ChronoColorScale.tertiaryText)
+
+                            Text(ChronoColorScale.formatKilometers(day.distanceMeters))
+                                .font(.system(size: 13, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(ChronoColorScale.secondaryText)
+                        }
+
+                        Rectangle()
+                            .fill(ChronoColorScale.hairline)
+                            .frame(width: 1, height: 12)
+
+                        HStack(spacing: 5) {
+                            Image(systemName: "stairs")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(ChronoColorScale.tertiaryText)
+
+                            Text(floorsText)
+                                .font(.system(size: 13, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(ChronoColorScale.secondaryText)
+                        }
+                    }
+                }
+
+                hairlineHorizontal
+
+                HourlyHistogramView(
+                    buckets: inspectedBuckets,
+                    isLoading: isLoadingInspectedDay,
+                    title: "PAS PAR HEURE",
+                    currentHour: day.isToday ? Calendar.current.component(.hour, from: Date()) : nil
+                )
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 20)
+        }
+        .task(id: day.dateKey) {
+            inspectedBuckets = day.isToday ? viewModel.todayHourlyBuckets : []
+            isLoadingInspectedDay = true
+            defer { isLoadingInspectedDay = false }
+            let fetched = await viewModel.hourlySteps(for: day.dateKey)
+            guard !Task.isCancelled else { return }
+            inspectedBuckets = fetched
+        }
+    }
+
+    private func formattedDayTitle(for dateKey: String) -> String {
+        guard let date = DateKey.date(from: dateKey) else { return dateKey }
+        let raw = date.formatted(
+            .dateTime
+                .weekday(.wide)
+                .day()
+                .month(.wide)
+                .locale(Locale(identifier: "fr_FR"))
+        )
+        return raw.prefix(1).uppercased() + raw.dropFirst()
+    }
+
+    private func tierLabel(for tier: DailyTier) -> String {
+        switch tier {
+        case .goldReached:
+            return "Jour doré"
+        case .goalReached:
+            return "Objectif atteint"
+        case .inProgress:
+            return "En cours"
+        }
+    }
+
+    private func tierColor(for tier: DailyTier) -> Color {
+        switch tier {
+        case .goldReached:
+            return ChronoColorScale.goldAccent
+        case .goalReached:
+            return Self.goalGreen
+        case .inProgress:
+            return ChronoColorScale.secondaryText
+        }
+    }
+
     // MARK: - Summary Footer
 
     private func summaryFooter(summary: WeekSummary) -> some View {
@@ -513,6 +699,17 @@ public struct WeeklyStatsView: View {
                         valueColor: ChronoColorScale.primaryText
                     )
                 }
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "map")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(ChronoColorScale.tertiaryText)
+
+                Text("\(ChronoColorScale.formatKilometers(summary.totalDistanceMeters)) parcourus sur la semaine")
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(ChronoColorScale.secondaryText)
             }
 
             Text("L'objectif hebdomadaire porte sur la moyenne réelle (ex. 8 000 + 12 000 = 10 000).")

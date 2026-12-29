@@ -92,4 +92,44 @@ public enum ChronoColorScale {
         }
         return sign + result
     }
+
+    public static let hourlyLowThreshold = 300
+    public static let hourlyHighThreshold = 2_000
+
+    public static func hourlyProgressRatio(for steps: Int) -> Double {
+        if steps <= hourlyLowThreshold {
+            return 0.0
+        }
+        if steps >= hourlyHighThreshold {
+            return 1.0
+        }
+        return Double(steps - hourlyLowThreshold) / Double(hourlyHighThreshold - hourlyLowThreshold)
+    }
+
+    public static func hourlyHue(for steps: Int) -> Double {
+        progressHue(for: hourlyProgressRatio(for: steps))
+    }
+
+    public static func hourlyRGB(for steps: Int) -> RGBColor {
+        progressRGB(for: hourlyProgressRatio(for: steps))
+    }
+
+    public static func hourlyColor(for steps: Int) -> Color {
+        progressColor(for: hourlyProgressRatio(for: steps))
+    }
+
+    // ASCII comma keeps kilometer formatting identical across iOS locales and unit tests.
+    public static func formatKilometers(_ meters: Double) -> String {
+        guard meters.isFinite, meters > 0 else {
+            return "0,0 km"
+        }
+        let roundedTenths = (meters / 100.0).rounded()
+        guard roundedTenths <= 9_000_000_000_000_000 else {
+            return "0,0 km"
+        }
+        let totalTenths = Int(roundedTenths)
+        let whole = totalTenths / 10
+        let decimal = totalTenths % 10
+        return "\(formatSteps(whole)),\(decimal) km"
+    }
 }

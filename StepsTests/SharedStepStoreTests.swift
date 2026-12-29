@@ -185,4 +185,71 @@ final class SharedStepStoreTests: XCTestCase {
         XCTAssertTrue(resolved == nil || resolved == SharedStepStore.defaultAppGroupID)
         XCTAssertNil(store.activeAppGroupID)
     }
+
+    func testHourlyCacheRoundTripAnd7DayPruning() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Paris")!
+        cal.firstWeekday = 2
+        cal.minimumDaysInFirstWeek = 4
+        cal.locale = Locale(identifier: "fr_FR")
+
+        let earlierRefDate = cal.date(from: DateComponents(year: 2026, month: 5, day: 10, hour: 12))!
+        let refDate = cal.date(from: DateComponents(year: 2026, month: 5, day: 14, hour: 12))!
+
+        store.saveHourlySteps(
+            [
+                HourlyStepBucket(hour: 10, steps: 1_200),
+                HourlyStepBucket(hour: 17, steps: 2_300)
+            ],
+            for: "2026-05-07",
+            referenceDate: earlierRefDate,
+            calendar: cal
+        )
+        store.saveHourlySteps(
+            [
+                HourlyStepBucket(hour: 18, steps: 1_900),
+                HourlyStepBucket(hour: 8, steps: 650)
+            ],
+            for: "2026-05-08",
+            referenceDate: earlierRefDate,
+            calendar: cal
+        )
+        XCTAssertNotNil(store.loadHourlySteps(for: "2026-05-07"))
+        XCTAssertNotNil(store.loadHourlySteps(for: "2026-05-08"))
+
+        store.saveHourlySteps(
+            [
+                HourlyStepBucket(hour: 12, steps: 2_400),
+                HourlyStepBucket(hour: 9, steps: 450),
+                HourlyStepBucket(hour: 23, steps: 120)
+            ],
+            for: "2026-05-14",
+            referenceDate: refDate,
+            calendar: cal
+        )
+
+        XCTAssertNil(store.loadHourlySteps(for: "2026-05-07"))
+
+        let may8 = try XCTUnwrap(store.loadHourlySteps(for: "2026-05-08"))
+        XCTAssertEqual(may8.count, 24)
+        XCTAssertEqual(may8.map(\.hour), Array(0...23))
+        XCTAssertEqual(may8[0].steps, 0)
+        XCTAssertEqual(may8[8].steps, 650)
+        XCTAssertEqual(may8[18].steps, 1_900)
+        XCTAssertEqual(may8[23].steps, 0)
+
+        let may14 = try XCTUnwrap(store.loadHourlySteps(for: "2026-05-14"))
+        XCTAssertEqual(may14.count, 24)
+        XCTAssertEqual(may14.map(\.hour), Array(0...23))
+        XCTAssertEqual(may14[0].steps, 0)
+        XCTAssertEqual(may14[9].steps, 450)
+        XCTAssertEqual(may14[12].steps, 2_400)
+        XCTAssertEqual(may14[23].steps, 120)
+
+        let cachedKeys = store.cachedHourlyDateKeys()
+        XCTAssertTrue(cachedKeys.contains("2026-05-08"))
+        XCTAssertTrue(cachedKeys.contains("2026-05-14"))
+        XCTAssertFalse(cachedKeys.contains("2026-05-07"))
+        XCTAssertEqual(cachedKeys, ["2026-05-08", "2026-05-14"])
+    }
 }

@@ -12,6 +12,8 @@ Les widgets (petit, moyen et écran verrouillé) affichent un anneau dont la tei
 
 Le suivi inclut aussi des règles de notification configurables (rappels conditionnels, alerte de série en danger en soirée, félicitations quand l'objectif est atteint), une vue semaine complète du lundi au dimanche avec comparaison à la semaine précédente, ainsi que deux séries distinctes (quotidienne avec jour joker et hebdomadaire sur la moyenne).
 
+Dans l'écran Aujourd'hui, la distance en kilomètres et les étages montés s'affichent directement sous le cadran, suivis d'un histogramme horaire en dégradé continu (de ≤ 300 pas/h en rouge jusqu'à ≥ 2 000 pas/h en vert). Dans l'onglet Semaine, toucher l'un des 7 derniers jours ouvre son histogramme heure par heure, et le pied de page indique la distance totale parcourue sur la semaine.
+
 ## Structure du dépôt
 
 Le projet repose sur XcodeGen (`project.yml`) pour éviter de versionner `Steps.xcodeproj`. Trois cibles sont définies :

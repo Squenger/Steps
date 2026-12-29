@@ -50,6 +50,8 @@ public struct DayBreakdown: Identifiable, Equatable, Sendable {
     public let isToday: Bool
     public let isFuture: Bool
     public let barRatioToGold: Double
+    public let distanceMeters: Double
+    public let floorsAscended: Int
 
     public init(
         dateKey: String,
@@ -59,7 +61,9 @@ public struct DayBreakdown: Identifiable, Equatable, Sendable {
         usedJoker: Bool,
         isToday: Bool,
         isFuture: Bool,
-        barRatioToGold: Double
+        barRatioToGold: Double,
+        distanceMeters: Double = 0,
+        floorsAscended: Int = 0
     ) {
         self.dateKey = dateKey
         self.shortLabel = shortLabel
@@ -69,6 +73,8 @@ public struct DayBreakdown: Identifiable, Equatable, Sendable {
         self.isToday = isToday
         self.isFuture = isFuture
         self.barRatioToGold = barRatioToGold
+        self.distanceMeters = distanceMeters
+        self.floorsAscended = floorsAscended
     }
 }
 
@@ -85,6 +91,7 @@ public struct WeekSummary: Equatable, Sendable {
     public let isWeeklyGoalMet: Bool
     public let goldDaysCount: Int
     public let jokerUsedInWeek: Bool
+    public let totalDistanceMeters: Double
 
     public init(
         weekOffset: Int,
@@ -98,7 +105,8 @@ public struct WeekSummary: Equatable, Sendable {
         deltaFromPreviousWeek: Int,
         isWeeklyGoalMet: Bool,
         goldDaysCount: Int,
-        jokerUsedInWeek: Bool
+        jokerUsedInWeek: Bool,
+        totalDistanceMeters: Double = 0
     ) {
         self.weekOffset = weekOffset
         self.weekIdentifier = weekIdentifier
@@ -112,6 +120,7 @@ public struct WeekSummary: Equatable, Sendable {
         self.isWeeklyGoalMet = isWeeklyGoalMet
         self.goldDaysCount = goldDaysCount
         self.jokerUsedInWeek = jokerUsedInWeek
+        self.totalDistanceMeters = totalDistanceMeters
     }
 }
 
@@ -166,6 +175,10 @@ public enum StepMetricsEngine {
             let steps = record?.steps ?? 0
             let progress = dailyProgress(steps: steps, goals: goals)
             let label = index < weekdayLabels.count ? weekdayLabels[index] : ""
+            let isFuture = key > todayKey
+            let rawDistance = record?.distanceMeters ?? 0
+            let distanceMeters = isFuture ? 0 : (rawDistance.isFinite ? max(0, rawDistance) : 0)
+            let floorsAscended = isFuture ? 0 : max(0, record?.floorsAscended ?? 0)
             return DayBreakdown(
                 dateKey: key,
                 shortLabel: label,
@@ -173,12 +186,15 @@ public enum StepMetricsEngine {
                 tier: progress.tier,
                 usedJoker: (record?.usedJoker == true) || autoJokerKeys.contains(key),
                 isToday: key == todayKey,
-                isFuture: key > todayKey,
-                barRatioToGold: min(max(Double(steps) / barDenominator, 0.0), 1.0)
+                isFuture: isFuture,
+                barRatioToGold: min(max(Double(steps) / barDenominator, 0.0), 1.0),
+                distanceMeters: distanceMeters,
+                floorsAscended: floorsAscended
             )
         }
 
         let totalSteps = days.reduce(0) { $0 + $1.steps }
+        let totalDistanceMeters = days.reduce(0.0) { $0 + ($1.isFuture ? 0.0 : $1.distanceMeters) }
         let divisor = weekOffset < 0 ? 7 : max(1, days.filter { !$0.isFuture }.count)
         let dailyAverage = totalSteps / divisor
         let previousWeekAverage = rawWeekAverage(
@@ -203,8 +219,23 @@ public enum StepMetricsEngine {
             deltaFromPreviousWeek: dailyAverage - previousWeekAverage,
             isWeeklyGoalMet: dailyAverage >= goals.weeklyAverageGoal,
             goldDaysCount: days.filter { $0.tier == .goldReached }.count,
-            jokerUsedInWeek: days.contains { $0.usedJoker }
+            jokerUsedInWeek: days.contains { $0.usedJoker },
+            totalDistanceMeters: totalDistanceMeters
         )
+    }
+
+    public static func isWithinShortHistory(
+        _ dateKey: String,
+        referenceDate: Date = Date(),
+        calendar: Calendar = DateKey.isoCalendar,
+        days: Int = 7
+    ) -> Bool {
+        guard DateKey.date(from: dateKey, calendar: calendar) != nil else {
+            return false
+        }
+        let todayKey = DateKey.string(from: referenceDate, calendar: calendar)
+        let cutoffKey = DateKey.addingDays(-(max(1, days) - 1), to: todayKey, calendar: calendar)
+        return dateKey >= cutoffKey && dateKey <= todayKey
     }
 
     public static func buildSnapshot(

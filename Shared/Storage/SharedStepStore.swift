@@ -3,6 +3,7 @@ import Foundation
 public final class SharedStepStore: @unchecked Sendable {
     public static let shared = SharedStepStore()
     public static let defaultAppGroupID = "group.com.squenger.steps"
+    public static let hourlyCacheRetentionDays = 7
 
     private enum Keys {
         static let records = "steps.records.v1"
@@ -10,6 +11,7 @@ public final class SharedStepStore: @unchecked Sendable {
         static let notificationSettings = "steps.notificationSettings.v1"
         static let snapshot = "steps.widgetSnapshot.v1"
         static let milestones = "steps.notifiedMilestones.v1"
+        static let hourlyCache = "steps.hourlyCache.v1"
     }
 
     public let activeAppGroupID: String?
@@ -166,6 +168,60 @@ public final class SharedStepStore: @unchecked Sendable {
             store = store.filter { $0.key >= cutoffKey }
         }
         saveValueUnlocked(store, forKey: Keys.milestones)
+    }
+
+    public func loadHourlySteps(for dateKey: String) -> [HourlyStepBucket]? {
+        lock.lock()
+        defer { lock.unlock() }
+        let cache = loadValueUnlocked([String: [HourlyStepBucket]].self, forKey: Keys.hourlyCache)
+        return cache?[dateKey]
+    }
+
+    public func saveHourlySteps(
+        _ buckets: [HourlyStepBucket],
+        for dateKey: String,
+        referenceDate: Date = Date(),
+        calendar: Calendar = DateKey.isoCalendar
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        var cache = loadValueUnlocked([String: [HourlyStepBucket]].self, forKey: Keys.hourlyCache) ?? [:]
+
+        var stepsByHour: [Int: Int] = [:]
+        stepsByHour.reserveCapacity(24)
+        for bucket in buckets {
+            let hour = min(max(bucket.hour, 0), 23)
+            stepsByHour[hour] = max(0, bucket.steps)
+        }
+        cache[dateKey] = (0..<24).map { hour in
+            HourlyStepBucket(hour: hour, steps: stepsByHour[hour] ?? 0)
+        }
+
+        let todayKey = DateKey.string(from: referenceDate, calendar: calendar)
+        let cutoffKey = DateKey.addingDays(-(Self.hourlyCacheRetentionDays - 1), to: todayKey, calendar: calendar)
+        cache = cache.filter { $0.key >= cutoffKey }
+        saveValueUnlocked(cache, forKey: Keys.hourlyCache)
+    }
+
+    public func pruneHourlyCache(referenceDate: Date = Date(), calendar: Calendar = DateKey.isoCalendar) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let cache = loadValueUnlocked([String: [HourlyStepBucket]].self, forKey: Keys.hourlyCache) else {
+            return
+        }
+        let todayKey = DateKey.string(from: referenceDate, calendar: calendar)
+        let cutoffKey = DateKey.addingDays(-(Self.hourlyCacheRetentionDays - 1), to: todayKey, calendar: calendar)
+        let pruned = cache.filter { $0.key >= cutoffKey }
+        if pruned.count != cache.count {
+            saveValueUnlocked(pruned, forKey: Keys.hourlyCache)
+        }
+    }
+
+    public func cachedHourlyDateKeys() -> Set<String> {
+        lock.lock()
+        defer { lock.unlock() }
+        let cache = loadValueUnlocked([String: [HourlyStepBucket]].self, forKey: Keys.hourlyCache) ?? [:]
+        return Set(cache.keys)
     }
 
     private func loadValueUnlocked<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {

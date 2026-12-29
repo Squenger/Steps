@@ -303,4 +303,67 @@ final class StepMetricsEngineTests: XCTestCase {
         XCTAssertNotNil(dstDate)
         XCTAssertEqual(dstDate.map { DateKey.string(from: $0, calendar: Self.parisCalendar) }, "2026-03-29")
     }
+
+    func testWeekSummaryAccumulatesTotalDistanceAndDayMetrics() {
+        let wednesday = makeDate(year: 2026, month: 5, day: 13, hour: 15)
+        let records: [String: StepDayRecord] = [
+            "2026-05-11": StepDayRecord(
+                dateKey: "2026-05-11",
+                steps: 10_000,
+                distanceMeters: 7_450.5,
+                floorsAscended: 12
+            ),
+            "2026-05-12": StepDayRecord(
+                dateKey: "2026-05-12",
+                steps: 8_200,
+                distanceMeters: 6_120.25,
+                floorsAscended: 7
+            ),
+            "2026-05-13": StepDayRecord(
+                dateKey: "2026-05-13",
+                steps: 5_000,
+                distanceMeters: 3_810.75,
+                floorsAscended: 4
+            ),
+            "2026-05-14": StepDayRecord(
+                dateKey: "2026-05-14",
+                steps: 9_000,
+                distanceMeters: 6_500.0,
+                floorsAscended: 10
+            )
+        ]
+
+        let summary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+
+        XCTAssertEqual(summary.totalDistanceMeters, 17_381.5, accuracy: 0.001)
+        XCTAssertEqual(summary.days[0].distanceMeters, 7_450.5, accuracy: 0.001)
+        XCTAssertEqual(summary.days[0].floorsAscended, 12)
+        XCTAssertEqual(summary.days[1].distanceMeters, 6_120.25, accuracy: 0.001)
+        XCTAssertEqual(summary.days[1].floorsAscended, 7)
+        XCTAssertEqual(summary.days[2].distanceMeters, 3_810.75, accuracy: 0.001)
+        XCTAssertEqual(summary.days[2].floorsAscended, 4)
+        XCTAssertTrue(summary.days[2].isToday)
+        XCTAssertFalse(summary.days[2].isFuture)
+        XCTAssertTrue(summary.days[3].isFuture)
+        XCTAssertEqual(summary.days[3].distanceMeters, 0.0, accuracy: 0.001)
+        XCTAssertEqual(summary.days[3].floorsAscended, 0)
+        XCTAssertTrue(summary.days[4].isFuture)
+        XCTAssertEqual(summary.days[4].distanceMeters, 0.0, accuracy: 0.001)
+        XCTAssertEqual(summary.days[4].floorsAscended, 0)
+    }
+
+    func testIsWithinShortHistoryWindow() {
+        let refDate = makeDate(year: 2026, month: 5, day: 14, hour: 12)
+        XCTAssertTrue(StepMetricsEngine.isWithinShortHistory("2026-05-14", referenceDate: refDate, calendar: Self.parisCalendar))
+        XCTAssertTrue(StepMetricsEngine.isWithinShortHistory("2026-05-08", referenceDate: refDate, calendar: Self.parisCalendar))
+        XCTAssertFalse(StepMetricsEngine.isWithinShortHistory("2026-05-07", referenceDate: refDate, calendar: Self.parisCalendar))
+        XCTAssertFalse(StepMetricsEngine.isWithinShortHistory("2026-05-15", referenceDate: refDate, calendar: Self.parisCalendar))
+        XCTAssertFalse(StepMetricsEngine.isWithinShortHistory("invalid", referenceDate: refDate, calendar: Self.parisCalendar))
+    }
 }

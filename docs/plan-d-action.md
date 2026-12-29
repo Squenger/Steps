@@ -41,6 +41,11 @@
 - **Série hebdomadaire :** nombre de semaines consécutives réussies, calculées sur la **moyenne de la semaine ≥ objectif de moyenne hebdomadaire** (ex. *« 2 semaines de suite réussies »*).
 - **Records personnels :** meilleure série quotidienne et meilleure série hebdomadaire.
 
+## 6. Évolutions v1.1
+- Distance en kilomètres et étages montés mis en avant directement sous le cadran dans l'écran Aujourd'hui.
+- Histogramme horaire (0h à 23h) coloré en dégradé continu de ≤ 300 pas/h (rouge) à ≥ 2 000 pas/h (vert), affiché dans Aujourd'hui et accessible au toucher pour chacun des 7 derniers jours dans la vue Semaine.
+- Total de kilomètres parcourus sur la semaine affiché en pied de page de la vue Semaine.
+
 ---
 
 ## Feuille de route
@@ -49,3 +54,4 @@
 3. [ ] Architecture technique & création du repo GitHub
 4. [ ] Développement SwiftUI + WidgetKit + Notifications
 5. [ ] Installation sur iPhone & configuration du renouvellement automatique (SideStore)
+6. [x] Version 1.1 : histogramme horaire, km et étages sous le cadran, km hebdomadaires
