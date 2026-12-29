@@ -482,7 +482,8 @@ public struct StatisticsView: View {
             .frame(maxWidth: .infinity)
         } else {
             Color.clear
-                .frame(maxWidth: .infinity, height: 22)
+                .frame(maxWidth: .infinity)
+                .frame(height: 22)
         }
     }
 
