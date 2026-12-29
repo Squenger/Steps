@@ -138,8 +138,8 @@ final class CalendarMonthEngineTests: XCTestCase {
             XCTAssertEqual(byKey[key]?.streakLinkTrailing, false)
             XCTAssertEqual(byKey[key]?.goldStreakLinkLeading, false)
             XCTAssertEqual(byKey[key]?.goldStreakLinkTrailing, false)
-            XCTAssertEqual(byKey[key]?.leadingLinkKind, .none)
-            XCTAssertEqual(byKey[key]?.trailingLinkKind, .none)
+            XCTAssertEqual(byKey[key]?.leadingLinkKind, CalendarStreakLinkKind.none)
+            XCTAssertEqual(byKey[key]?.trailingLinkKind, CalendarStreakLinkKind.none)
         }
         for day in 11...31 {
             let key = String(format: "2026-12-%02d", day)
@@ -583,7 +583,7 @@ final class CalendarMonthEngineTests: XCTestCase {
         let mon = byKey["2026-05-04"]
         XCTAssertEqual(mon?.goldStreakLinkLeading, false)
         XCTAssertEqual(mon?.goldStreakLinkTrailing, false)
-        XCTAssertEqual(mon?.leadingLinkKind, .none)
+        XCTAssertEqual(mon?.leadingLinkKind, CalendarStreakLinkKind.none)
         XCTAssertEqual(mon?.trailingLinkKind, .normal)
 
         let tue = byKey["2026-05-05"]
@@ -602,7 +602,7 @@ final class CalendarMonthEngineTests: XCTestCase {
         XCTAssertEqual(thu?.goldStreakLinkLeading, false)
         XCTAssertEqual(thu?.goldStreakLinkTrailing, false)
         XCTAssertEqual(thu?.leadingLinkKind, .normal)
-        XCTAssertEqual(thu?.trailingLinkKind, .none)
+        XCTAssertEqual(thu?.trailingLinkKind, CalendarStreakLinkKind.none)
 
         XCTAssertEqual(summary.bestStreakInMonth, 4)
         XCTAssertEqual(summary.bestGoldStreakInMonth, 2)
@@ -694,7 +694,7 @@ final class CalendarMonthEngineTests: XCTestCase {
         XCTAssertEqual(dec1?.goldStreakLinkLeading, true)
         XCTAssertEqual(dec1?.connectsLeadingInRow, false)
         XCTAssertEqual(dec1?.wrapsFromPreviousRow, false)
-        XCTAssertEqual(dec1?.leadingLinkKind, .none)
+        XCTAssertEqual(dec1?.leadingLinkKind, CalendarStreakLinkKind.none)
     }
 
     func testBestGoldStreakInMonthTracksLongestRunAcrossBreaks() {
@@ -732,7 +732,7 @@ final class CalendarMonthEngineTests: XCTestCase {
         XCTAssertEqual(byKey["2026-06-09"]?.status, .future)
         XCTAssertEqual(byKey["2026-06-09"]?.goldStreakLinkLeading, false)
         XCTAssertEqual(byKey["2026-06-09"]?.goldStreakLinkTrailing, false)
-        XCTAssertEqual(byKey["2026-06-09"]?.leadingLinkKind, .none)
-        XCTAssertEqual(byKey["2026-06-09"]?.trailingLinkKind, .none)
+        XCTAssertEqual(byKey["2026-06-09"]?.leadingLinkKind, CalendarStreakLinkKind.none)
+        XCTAssertEqual(byKey["2026-06-09"]?.trailingLinkKind, CalendarStreakLinkKind.none)
     }
 }
