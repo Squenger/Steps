@@ -12,6 +12,8 @@ struct StepsWidgetEntryView: View {
                 SmallChronoWidgetView(snapshot: entry.snapshot)
             case .systemMedium:
                 MediumChronoWidgetView(snapshot: entry.snapshot)
+            case .systemLarge:
+                LargeWeeklyWidgetView(snapshot: entry.snapshot)
             case .accessoryCircular:
                 AccessoryCircularStepsView(snapshot: entry.snapshot)
             case .accessoryRectangular:
@@ -24,7 +26,7 @@ struct StepsWidgetEntryView: View {
         }
         .containerBackground(for: .widget) {
             switch family {
-            case .systemSmall, .systemMedium:
+            case .systemSmall, .systemMedium, .systemLarge:
                 ChronoColorScale.background
             default:
                 Color.clear
@@ -41,10 +43,11 @@ struct StepsWidget: Widget {
             StepsWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Steps Chronographe")
-        .description("Suivez vos pas, votre objectif Gold et vos séries en un coup d'œil.")
+        .description("Suivez vos pas du jour, votre semaine complète, votre objectif Gold et vos séries.")
         .supportedFamilies([
             .systemSmall,
             .systemMedium,
+            .systemLarge,
             .accessoryCircular,
             .accessoryRectangular,
             .accessoryInline

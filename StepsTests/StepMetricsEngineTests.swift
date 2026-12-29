@@ -463,4 +463,139 @@ final class StepMetricsEngineTests: XCTestCase {
         XCTAssertFalse(StepMetricsEngine.isWithinShortHistory("2026-05-15", referenceDate: refDate, calendar: Self.parisCalendar))
         XCTAssertFalse(StepMetricsEngine.isWithinShortHistory("invalid", referenceDate: refDate, calendar: Self.parisCalendar))
     }
+
+    func testBuildSnapshotPopulatesWeeklySummaryAndWeekDays() {
+        let wednesday = makeDate(year: 2026, month: 5, day: 13, hour: 15)
+        var records: [String: StepDayRecord] = [:]
+        for day in 4...10 {
+            let key = String(format: "2026-05-%02d", day)
+            records[key] = StepDayRecord(dateKey: key, steps: 9_000, distanceMeters: 6_840.0)
+        }
+        records["2026-05-11"] = StepDayRecord(
+            dateKey: "2026-05-11",
+            steps: 15_000,
+            distanceMeters: 11_400.0,
+            usedJoker: false
+        )
+        records["2026-05-12"] = StepDayRecord(
+            dateKey: "2026-05-12",
+            steps: 12_000,
+            distanceMeters: 9_120.5,
+            usedJoker: false
+        )
+        records["2026-05-13"] = StepDayRecord(
+            dateKey: "2026-05-13",
+            steps: 6_000,
+            distanceMeters: 4_560.25,
+            usedJoker: true
+        )
+
+        let expectedSummary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+        let snapshot = StepMetricsEngine.buildSnapshot(
+            records: records,
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+
+        XCTAssertEqual(snapshot.weekNumber, 20)
+        XCTAssertEqual(snapshot.weekRangeLabel, expectedSummary.rangeLabel)
+        XCTAssertFalse(snapshot.weekRangeLabel.isEmpty)
+        XCTAssertTrue(snapshot.weekRangeLabel.contains("11"))
+        XCTAssertTrue(snapshot.weekRangeLabel.contains("17"))
+        XCTAssertTrue(snapshot.weekRangeLabel.contains("–"))
+        XCTAssertEqual(snapshot.weeklyTotalSteps, 33_000)
+        XCTAssertEqual(snapshot.weeklyAverage, 11_000)
+        XCTAssertEqual(snapshot.weeklyDistanceMeters, 25_080.75, accuracy: 0.001)
+        XCTAssertEqual(snapshot.weeklyGoldDaysCount, 1)
+        XCTAssertEqual(snapshot.weeklyPreviousAverage, 9_000)
+        XCTAssertEqual(snapshot.weeklyDeltaFromPrevious, 2_000)
+
+        guard snapshot.weekDays.count == 7 else {
+            XCTFail("Expected 7 weekDays, got \(snapshot.weekDays.count)")
+            return
+        }
+        XCTAssertEqual(
+            snapshot.weekDays.map(\.dateKey),
+            ["2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16", "2026-05-17"]
+        )
+        XCTAssertEqual(snapshot.weekDays.map(\.shortLabel), ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"])
+        XCTAssertEqual(snapshot.weekDays[0].id, "2026-05-11")
+
+        XCTAssertEqual(snapshot.weekDays[0].steps, 15_000)
+        XCTAssertEqual(snapshot.weekDays[0].tier, DailyTier.goldReached)
+        XCTAssertFalse(snapshot.weekDays[0].usedJoker)
+        XCTAssertFalse(snapshot.weekDays[0].isToday)
+        XCTAssertFalse(snapshot.weekDays[0].isFuture)
+        XCTAssertEqual(snapshot.weekDays[0].barRatioToGold, 1.0, accuracy: 0.0001)
+
+        XCTAssertEqual(snapshot.weekDays[1].steps, 12_000)
+        XCTAssertEqual(snapshot.weekDays[1].tier, DailyTier.goalReached)
+        XCTAssertFalse(snapshot.weekDays[1].usedJoker)
+        XCTAssertFalse(snapshot.weekDays[1].isToday)
+        XCTAssertFalse(snapshot.weekDays[1].isFuture)
+        XCTAssertEqual(snapshot.weekDays[1].barRatioToGold, 12_000.0 / 15_000.0, accuracy: 0.0001)
+
+        XCTAssertEqual(snapshot.weekDays[2].steps, 6_000)
+        XCTAssertEqual(snapshot.weekDays[2].tier, DailyTier.inProgress)
+        XCTAssertTrue(snapshot.weekDays[2].usedJoker)
+        XCTAssertTrue(snapshot.weekDays[2].isToday)
+        XCTAssertFalse(snapshot.weekDays[2].isFuture)
+        XCTAssertEqual(snapshot.weekDays[2].barRatioToGold, 6_000.0 / 15_000.0, accuracy: 0.0001)
+
+        for idx in 3...6 {
+            XCTAssertEqual(snapshot.weekDays[idx].steps, 0)
+            XCTAssertEqual(snapshot.weekDays[idx].tier, DailyTier.inProgress)
+            XCTAssertFalse(snapshot.weekDays[idx].usedJoker)
+            XCTAssertFalse(snapshot.weekDays[idx].isToday)
+            XCTAssertTrue(snapshot.weekDays[idx].isFuture)
+            XCTAssertEqual(snapshot.weekDays[idx].barRatioToGold, 0.0, accuracy: 0.0001)
+        }
+    }
+
+    func testWidgetSnapshotPlaceholderHasSevenWeekDaysAndOneToday() {
+        let placeholder = WidgetSnapshot.placeholder
+
+        XCTAssertEqual(placeholder.weekDays.count, 7)
+        XCTAssertEqual(placeholder.weekDays.map(\.shortLabel), ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"])
+        let todayDays = placeholder.weekDays.filter { $0.isToday }
+        XCTAssertEqual(todayDays.count, 1)
+        XCTAssertEqual(todayDays.first?.dateKey, placeholder.dateKey)
+        XCTAssertEqual(todayDays.first?.steps, 7_600)
+        XCTAssertFalse(todayDays.first?.isFuture ?? true)
+
+        XCTAssertEqual(placeholder.todaySteps, 7_600)
+        XCTAssertEqual(placeholder.dailyGoal, 10_000)
+        XCTAssertEqual(placeholder.goldGoal, 15_000)
+        XCTAssertEqual(placeholder.weeklyAverageGoal, 10_000)
+        XCTAssertEqual(placeholder.dailyStreak, 12)
+        XCTAssertEqual(placeholder.weeklyStreak, 2)
+        XCTAssertEqual(placeholder.jokersRemaining, 1)
+        XCTAssertFalse(placeholder.usedJokerToday)
+        XCTAssertEqual(placeholder.goldStreak, 0)
+
+        XCTAssertGreaterThan(placeholder.weekNumber, 0)
+        XCTAssertFalse(placeholder.weekRangeLabel.isEmpty)
+        XCTAssertEqual(placeholder.weeklyTotalSteps, placeholder.weekDays.reduce(0) { $0 + $1.steps })
+        XCTAssertEqual(
+            placeholder.weeklyDistanceMeters,
+            Double(placeholder.weeklyTotalSteps) * 0.76,
+            accuracy: 0.01
+        )
+        XCTAssertEqual(
+            placeholder.weeklyGoldDaysCount,
+            placeholder.weekDays.filter { $0.tier == DailyTier.goldReached }.count
+        )
+        XCTAssertEqual(
+            placeholder.weeklyDeltaFromPrevious,
+            placeholder.weeklyAverage - placeholder.weeklyPreviousAverage
+        )
+        XCTAssertTrue(placeholder.weekDays.filter { $0.isFuture }.allSatisfy { $0.steps == 0 })
+    }
 }

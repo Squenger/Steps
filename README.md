@@ -8,7 +8,7 @@ L'application lit le compteur en temps réel lorsqu'elle est ouverte et conserve
 
 Par défaut, l'objectif quotidien est fixé à 10 000 pas, l'objectif doré (« Jour doré ») à 15 000 pas, l'objectif de moyenne hebdomadaire à 10 000 pas par jour et la limite de jokers à 1 jour par semaine. Tous ces seuils sont réglables dans l'application.
 
-Les widgets (petit, moyen et écran verrouillé) affichent un anneau dont la teinte suit la progression jusqu'à l'objectif principal, puis un anneau doré jusqu'au palier bonus. Lorsqu'une série est en cours, le widget moyen (`Série dorée : X jours` ou `Série : X jours`) et le widget de l'écran verrouillé l'affichent. Un bouton « Actualiser » (`AppIntent` iOS 17) force la mise à jour sans ouvrir l'application.
+Les widgets petit, moyen et écran verrouillé affichent un anneau dont la teinte suit la progression jusqu'à l'objectif principal, puis un anneau doré jusqu'au palier bonus. Le grand widget (4×4, `.systemLarge`) présente la semaine complète du lundi au dimanche, avec le jour en cours mis en évidence. Lorsqu'une série est en cours, les widgets moyen (`Série dorée : X jours` ou `Série : X jours`), grand et écran verrouillé l'affichent. Un bouton « Actualiser » (`AppIntent` iOS 17) force la mise à jour sans ouvrir l'application.
 
 Le suivi inclut aussi des règles de notification configurables (rappels conditionnels, alerte de série en danger en soirée, félicitations quand l'objectif est atteint), une vue semaine complète du lundi au dimanche avec comparaison à la semaine précédente, ainsi que trois séries : quotidienne (avec jour joker), dorée (jours consécutifs ayant atteint le palier doré, sans prolongation par un jour simple ni par un joker) et hebdomadaire sur la moyenne.
 

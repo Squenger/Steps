@@ -51,18 +51,24 @@ public struct StepsTimelineProvider: TimelineProvider {
         var records = store.loadRecords()
 
         do {
-            // Query yesterday alongside today so midnight rollover preserves late-night steps.
-            let todayKey = DateKey.string(from: now, calendar: calendar)
-            let yesterdayKey = DateKey.addingDays(-1, to: todayKey, calendar: calendar)
-            let todayRecord = try await PedometerService.shared.queryToday(now: now, calendar: calendar)
-            var incoming = [todayRecord]
-            if let yesterdayRecord = try? await PedometerService.shared.queryDay(for: yesterdayKey, now: now, calendar: calendar),
-               yesterdayRecord.steps > 0 || records[yesterdayKey] != nil {
-                incoming.append(yesterdayRecord)
-            }
-            records = store.upsertRecords(incoming)
+            // Backfill the trailing 7 days so the Large Weekly Widget stays fresh even if the app was not opened.
+            let fetched = try await PedometerService.shared.backfillLast7Days(now: now, calendar: calendar)
+            records = store.upsertRecords(fetched)
         } catch {
-            // Fall back to stored records when CoreMotion is unavailable or unauthorized.
+            do {
+                // Query yesterday alongside today so midnight rollover preserves late-night steps.
+                let todayKey = DateKey.string(from: now, calendar: calendar)
+                let yesterdayKey = DateKey.addingDays(-1, to: todayKey, calendar: calendar)
+                let todayRecord = try await PedometerService.shared.queryToday(now: now, calendar: calendar)
+                var incoming = [todayRecord]
+                if let yesterdayRecord = try? await PedometerService.shared.queryDay(for: yesterdayKey, now: now, calendar: calendar),
+                   yesterdayRecord.steps > 0 || records[yesterdayKey] != nil {
+                    incoming.append(yesterdayRecord)
+                }
+                records = store.upsertRecords(incoming)
+            } catch {
+                // Fall back to stored records when CoreMotion is unavailable or unauthorized.
+            }
         }
 
         if records.isEmpty, let existingSnapshot = store.loadSnapshot() {

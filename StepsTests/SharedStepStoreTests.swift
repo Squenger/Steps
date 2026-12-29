@@ -315,4 +315,211 @@ final class SharedStepStoreTests: XCTestCase {
         XCTAssertFalse(cachedKeys.contains("2026-05-07"))
         XCTAssertEqual(cachedKeys, ["2026-05-08", "2026-05-14"])
     }
+
+    func testLegacyV13WidgetSnapshotWithoutWeeklyFieldsDecodesWithDefaults() throws {
+        let updatedAt = Date(timeIntervalSince1970: 1_778_232_800)
+        let legacyV13JSON = """
+        {
+          "dateKey": "2026-05-08",
+          "todaySteps": 16200,
+          "dailyGoal": 10000,
+          "goldGoal": 15000,
+          "weeklyAverageGoal": 10000,
+          "weeklyAverage": 12400,
+          "dailyStreak": 9,
+          "weeklyStreak": 2,
+          "jokersRemaining": 1,
+          "usedJokerToday": false,
+          "goldStreak": 3,
+          "lastUpdated": \(updatedAt.timeIntervalSinceReferenceDate)
+        }
+        """
+        let data = try XCTUnwrap(legacyV13JSON.data(using: .utf8))
+        let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: data)
+
+        XCTAssertEqual(decoded.dateKey, "2026-05-08")
+        XCTAssertEqual(decoded.todaySteps, 16_200)
+        XCTAssertEqual(decoded.dailyGoal, 10_000)
+        XCTAssertEqual(decoded.goldGoal, 15_000)
+        XCTAssertEqual(decoded.weeklyAverageGoal, 10_000)
+        XCTAssertEqual(decoded.weeklyAverage, 12_400)
+        XCTAssertEqual(decoded.dailyStreak, 9)
+        XCTAssertEqual(decoded.weeklyStreak, 2)
+        XCTAssertEqual(decoded.jokersRemaining, 1)
+        XCTAssertFalse(decoded.usedJokerToday)
+        XCTAssertEqual(decoded.goldStreak, 3)
+        XCTAssertEqual(decoded.activeStreak, .gold(days: 3))
+        XCTAssertEqual(decoded.weekNumber, 0)
+        XCTAssertEqual(decoded.weekRangeLabel, "")
+        XCTAssertTrue(decoded.weekDays.isEmpty)
+        XCTAssertEqual(decoded.weeklyTotalSteps, 0)
+        XCTAssertEqual(decoded.weeklyDistanceMeters, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(decoded.weeklyGoldDaysCount, 0)
+        XCTAssertEqual(decoded.weeklyPreviousAverage, 0)
+        XCTAssertEqual(decoded.weeklyDeltaFromPrevious, 0)
+        XCTAssertEqual(
+            decoded.lastUpdated.timeIntervalSinceReferenceDate,
+            updatedAt.timeIntervalSinceReferenceDate,
+            accuracy: 0.001
+        )
+    }
+
+    func testWidgetSnapshotSanitizesNonFiniteAndNegativeWeeklyDistanceMeters() throws {
+        let updatedAt = Date(timeIntervalSince1970: 1_778_232_800)
+
+        func makeJSON(weeklyDistanceLiteral: String) -> String {
+            """
+            {
+              "dateKey": "2026-05-08",
+              "todaySteps": 10000,
+              "dailyGoal": 10000,
+              "goldGoal": 15000,
+              "weeklyAverageGoal": 10000,
+              "weeklyAverage": 10000,
+              "dailyStreak": 1,
+              "weeklyStreak": 1,
+              "jokersRemaining": 1,
+              "usedJokerToday": false,
+              "goldStreak": 0,
+              "weeklyDistanceMeters": \(weeklyDistanceLiteral),
+              "lastUpdated": \(updatedAt.timeIntervalSinceReferenceDate)
+            }
+            """
+        }
+
+        let negativeData = try XCTUnwrap(makeJSON(weeklyDistanceLiteral: "-500.5").data(using: .utf8))
+        let negativeDecoded = try JSONDecoder().decode(WidgetSnapshot.self, from: negativeData)
+        XCTAssertTrue(negativeDecoded.weeklyDistanceMeters.isFinite)
+        XCTAssertEqual(negativeDecoded.weeklyDistanceMeters, 0.0, accuracy: 0.0001)
+
+        let nonConformingDecoder = JSONDecoder()
+        nonConformingDecoder.nonConformingFloatDecodingStrategy = .convertFromString(
+            positiveInfinity: "Infinity",
+            negativeInfinity: "-Infinity",
+            nan: "NaN"
+        )
+        for literal in ["\"NaN\"", "\"Infinity\"", "\"-Infinity\""] {
+            let data = try XCTUnwrap(makeJSON(weeklyDistanceLiteral: literal).data(using: .utf8))
+            let decoded = try nonConformingDecoder.decode(WidgetSnapshot.self, from: data)
+            XCTAssertTrue(decoded.weeklyDistanceMeters.isFinite)
+            XCTAssertEqual(decoded.weeklyDistanceMeters, 0.0, accuracy: 0.0001)
+        }
+    }
+
+    func testWidgetSnapshotRoundTripWithSevenWeekDays() throws {
+        let weekDays: [WidgetWeekDay] = [
+            WidgetWeekDay(
+                dateKey: "2026-05-11",
+                shortLabel: "Lun",
+                steps: 15_500,
+                tier: DailyTier.goldReached,
+                usedJoker: false,
+                isToday: false,
+                isFuture: false,
+                barRatioToGold: 1.0
+            ),
+            WidgetWeekDay(
+                dateKey: "2026-05-12",
+                shortLabel: "Mar",
+                steps: 12_000,
+                tier: DailyTier.goalReached,
+                usedJoker: false,
+                isToday: false,
+                isFuture: false,
+                barRatioToGold: 0.8
+            ),
+            WidgetWeekDay(
+                dateKey: "2026-05-13",
+                shortLabel: "Mer",
+                steps: 7_500,
+                tier: DailyTier.inProgress,
+                usedJoker: true,
+                isToday: false,
+                isFuture: false,
+                barRatioToGold: 0.5
+            ),
+            WidgetWeekDay(
+                dateKey: "2026-05-14",
+                shortLabel: "Jeu",
+                steps: 10_200,
+                tier: DailyTier.goalReached,
+                usedJoker: false,
+                isToday: false,
+                isFuture: false,
+                barRatioToGold: 0.68
+            ),
+            WidgetWeekDay(
+                dateKey: "2026-05-15",
+                shortLabel: "Ven",
+                steps: 2_300,
+                tier: DailyTier.inProgress,
+                usedJoker: false,
+                isToday: true,
+                isFuture: false,
+                barRatioToGold: 2_300.0 / 15_000.0
+            ),
+            WidgetWeekDay(
+                dateKey: "2026-05-16",
+                shortLabel: "Sam",
+                steps: 0,
+                tier: DailyTier.inProgress,
+                usedJoker: false,
+                isToday: false,
+                isFuture: true,
+                barRatioToGold: 0.0
+            ),
+            WidgetWeekDay(
+                dateKey: "2026-05-17",
+                shortLabel: "Dim",
+                steps: 0,
+                tier: DailyTier.inProgress,
+                usedJoker: false,
+                isToday: false,
+                isFuture: true,
+                barRatioToGold: 0.0
+            )
+        ]
+
+        let snapshot = WidgetSnapshot(
+            dateKey: "2026-05-15",
+            todaySteps: 2_300,
+            dailyGoal: 10_000,
+            goldGoal: 15_000,
+            weeklyAverageGoal: 10_000,
+            weeklyAverage: 9_500,
+            dailyStreak: 4,
+            weeklyStreak: 2,
+            jokersRemaining: 0,
+            usedJokerToday: false,
+            goldStreak: 0,
+            weekNumber: 20,
+            weekRangeLabel: "11 mai – 17 mai",
+            weekDays: weekDays,
+            weeklyTotalSteps: 47_500,
+            weeklyDistanceMeters: 36_100.25,
+            weeklyGoldDaysCount: 1,
+            weeklyPreviousAverage: 9_800,
+            weeklyDeltaFromPrevious: -300,
+            lastUpdated: Date(timeIntervalSince1970: 1_778_838_000)
+        )
+        store.saveSnapshot(snapshot)
+
+        let loaded = try XCTUnwrap(store.loadSnapshot())
+        XCTAssertEqual(loaded, snapshot)
+        XCTAssertEqual(loaded.weekNumber, 20)
+        XCTAssertEqual(loaded.weekRangeLabel, "11 mai – 17 mai")
+        XCTAssertEqual(loaded.weekDays.count, 7)
+        XCTAssertEqual(loaded.weekDays, weekDays)
+        XCTAssertEqual(loaded.weekDays[0].tier, DailyTier.goldReached)
+        XCTAssertEqual(loaded.weekDays[1].tier, DailyTier.goalReached)
+        XCTAssertEqual(loaded.weekDays[2].tier, DailyTier.inProgress)
+        XCTAssertTrue(loaded.weekDays[2].usedJoker)
+        XCTAssertTrue(loaded.weekDays[4].isToday)
+        XCTAssertTrue(loaded.weekDays[5].isFuture)
+        XCTAssertEqual(loaded.weeklyTotalSteps, 47_500)
+        XCTAssertEqual(loaded.weeklyDistanceMeters, 36_100.25, accuracy: 0.0001)
+        XCTAssertEqual(loaded.weeklyGoldDaysCount, 1)
+        XCTAssertEqual(loaded.weeklyPreviousAverage, 9_800)
+        XCTAssertEqual(loaded.weeklyDeltaFromPrevious, -300)
+    }
 }

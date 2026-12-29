@@ -60,6 +60,12 @@
 - Affichage de la série en cours sur le widget moyen (`Série dorée : X jours` ou `Série : X jours`) et sur le widget d'écran verrouillé.
 - Jeu de données simulateur enrichi et nouveaux tests unitaires.
 
+## 9. Évolutions v1.4
+- Grand widget hebdomadaire `LargeWeeklyWidgetView` (`.systemLarge`, 4×4) avec le détail du lundi au dimanche, le jour en cours mis en évidence, la moyenne et la série active.
+- Champs hebdomadaires dans `WidgetSnapshot` (`WidgetWeekDay`, `weekDays`, `weekNumber`, `weekRangeLabel`, totaux et écart avec la semaine précédente), rétrocompatibles avec les instantanés v1.0 à v1.3.
+- Rattrapage sur 7 jours (`backfillLast7Days`) dans `StepsTimelineProvider` pour garder la semaine à jour dans le widget.
+- Nouveaux tests unitaires dans `StepMetricsEngineTests` et `SharedStepStoreTests` sur les champs hebdomadaires, le `placeholder` et la rétrocompatibilité.
+
 ---
 
 ## Feuille de route
@@ -71,3 +77,4 @@
 6. [x] Version 1.1 : histogramme horaire, km et étages sous le cadran, km hebdomadaires
 7. [x] Version 1.2 : onglet Statistiques, calendrier mensuel, marqueur joker violet et tests `CalendarMonthEngineTests`
 8. [x] Version 1.3 : séries dorées, liaisons dorées du calendrier, rétrocompatibilité `WidgetSnapshot` et série en cours sur les widgets moyen et écran verrouillé
+9. [x] Version 1.4 : grand widget `.systemLarge` (`LargeWeeklyWidgetView`), champs hebdomadaires rétrocompatibles dans `WidgetSnapshot`, rattrapage sur 7 jours dans `StepsTimelineProvider` et nouveaux tests unitaires

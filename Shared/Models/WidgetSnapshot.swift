@@ -40,6 +40,38 @@ public enum WidgetActiveStreak: Equatable, Sendable {
     }
 }
 
+public struct WidgetWeekDay: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { dateKey }
+    public let dateKey: String
+    public let shortLabel: String
+    public let steps: Int
+    public let tier: DailyTier
+    public let usedJoker: Bool
+    public let isToday: Bool
+    public let isFuture: Bool
+    public let barRatioToGold: Double
+
+    public init(
+        dateKey: String,
+        shortLabel: String,
+        steps: Int,
+        tier: DailyTier,
+        usedJoker: Bool,
+        isToday: Bool,
+        isFuture: Bool,
+        barRatioToGold: Double
+    ) {
+        self.dateKey = dateKey
+        self.shortLabel = shortLabel
+        self.steps = steps
+        self.tier = tier
+        self.usedJoker = usedJoker
+        self.isToday = isToday
+        self.isFuture = isFuture
+        self.barRatioToGold = barRatioToGold
+    }
+}
+
 public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public var dateKey: String
     public var todaySteps: Int
@@ -52,6 +84,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public var jokersRemaining: Int
     public var usedJokerToday: Bool
     public var goldStreak: Int
+    public var weekNumber: Int
+    public var weekRangeLabel: String
+    public var weekDays: [WidgetWeekDay]
+    public var weeklyTotalSteps: Int
+    public var weeklyDistanceMeters: Double
+    public var weeklyGoldDaysCount: Int
+    public var weeklyPreviousAverage: Int
+    public var weeklyDeltaFromPrevious: Int
     public var lastUpdated: Date
 
     private enum CodingKeys: String, CodingKey {
@@ -66,6 +106,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         case jokersRemaining
         case usedJokerToday
         case goldStreak
+        case weekNumber
+        case weekRangeLabel
+        case weekDays
+        case weeklyTotalSteps
+        case weeklyDistanceMeters
+        case weeklyGoldDaysCount
+        case weeklyPreviousAverage
+        case weeklyDeltaFromPrevious
         case lastUpdated
     }
 
@@ -81,6 +129,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         jokersRemaining: Int,
         usedJokerToday: Bool,
         goldStreak: Int = 0,
+        weekNumber: Int = 0,
+        weekRangeLabel: String = "",
+        weekDays: [WidgetWeekDay] = [],
+        weeklyTotalSteps: Int = 0,
+        weeklyDistanceMeters: Double = 0,
+        weeklyGoldDaysCount: Int = 0,
+        weeklyPreviousAverage: Int = 0,
+        weeklyDeltaFromPrevious: Int = 0,
         lastUpdated: Date = Date()
     ) {
         self.dateKey = dateKey
@@ -94,6 +150,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         self.jokersRemaining = jokersRemaining
         self.usedJokerToday = usedJokerToday
         self.goldStreak = goldStreak
+        self.weekNumber = weekNumber
+        self.weekRangeLabel = weekRangeLabel
+        self.weekDays = weekDays
+        self.weeklyTotalSteps = weeklyTotalSteps
+        self.weeklyDistanceMeters = weeklyDistanceMeters
+        self.weeklyGoldDaysCount = weeklyGoldDaysCount
+        self.weeklyPreviousAverage = weeklyPreviousAverage
+        self.weeklyDeltaFromPrevious = weeklyDeltaFromPrevious
         self.lastUpdated = lastUpdated
     }
 
@@ -111,6 +175,16 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         self.usedJokerToday = try container.decode(Bool.self, forKey: .usedJokerToday)
         // Legacy v1.0–v1.2 snapshots do not include goldStreak.
         self.goldStreak = try container.decodeIfPresent(Int.self, forKey: .goldStreak) ?? 0
+        // Legacy v1.0–v1.3 snapshots do not include weekly summary fields.
+        self.weekNumber = try container.decodeIfPresent(Int.self, forKey: .weekNumber) ?? 0
+        self.weekRangeLabel = try container.decodeIfPresent(String.self, forKey: .weekRangeLabel) ?? ""
+        self.weekDays = try container.decodeIfPresent([WidgetWeekDay].self, forKey: .weekDays) ?? []
+        self.weeklyTotalSteps = try container.decodeIfPresent(Int.self, forKey: .weeklyTotalSteps) ?? 0
+        let rawDist = try container.decodeIfPresent(Double.self, forKey: .weeklyDistanceMeters) ?? 0
+        self.weeklyDistanceMeters = rawDist.isFinite ? max(0, rawDist) : 0
+        self.weeklyGoldDaysCount = try container.decodeIfPresent(Int.self, forKey: .weeklyGoldDaysCount) ?? 0
+        self.weeklyPreviousAverage = try container.decodeIfPresent(Int.self, forKey: .weeklyPreviousAverage) ?? 0
+        self.weeklyDeltaFromPrevious = try container.decodeIfPresent(Int.self, forKey: .weeklyDeltaFromPrevious) ?? 0
         self.lastUpdated = try container.decode(Date.self, forKey: .lastUpdated)
     }
 
@@ -127,6 +201,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         try container.encode(jokersRemaining, forKey: .jokersRemaining)
         try container.encode(usedJokerToday, forKey: .usedJokerToday)
         try container.encode(goldStreak, forKey: .goldStreak)
+        try container.encode(weekNumber, forKey: .weekNumber)
+        try container.encode(weekRangeLabel, forKey: .weekRangeLabel)
+        try container.encode(weekDays, forKey: .weekDays)
+        try container.encode(weeklyTotalSteps, forKey: .weeklyTotalSteps)
+        try container.encode(weeklyDistanceMeters, forKey: .weeklyDistanceMeters)
+        try container.encode(weeklyGoldDaysCount, forKey: .weeklyGoldDaysCount)
+        try container.encode(weeklyPreviousAverage, forKey: .weeklyPreviousAverage)
+        try container.encode(weeklyDeltaFromPrevious, forKey: .weeklyDeltaFromPrevious)
         try container.encode(lastUpdated, forKey: .lastUpdated)
     }
 
@@ -143,18 +225,98 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     public static var placeholder: WidgetSnapshot {
-        WidgetSnapshot(
-            dateKey: DateKey.string(from: Date()),
-            todaySteps: 7_600,
+        let now = Date()
+        let calendar = DateKey.isoCalendar
+        let todayKey = DateKey.string(from: now, calendar: calendar)
+        let goals = UserGoals(
             dailyGoal: 10_000,
             goldGoal: 15_000,
             weeklyAverageGoal: 10_000,
-            weeklyAverage: 10_420,
+            weeklyJokerLimit: 1
+        )
+        let sampleSteps = [10_420, 15_420, 8_250, 12_750, 7_600, 10_380, 10_520]
+        let dayKeys = DateKey.weekDayKeys(weekOffset: 0, referenceDate: now, calendar: calendar)
+
+        var records: [String: StepDayRecord] = [:]
+        var jokerAssigned = false
+        for (index, key) in dayKeys.enumerated() {
+            if key > todayKey {
+                continue
+            }
+            let steps: Int
+            let usedJoker: Bool
+            if key == todayKey {
+                steps = 7_600
+                usedJoker = false
+            } else {
+                steps = index < sampleSteps.count ? sampleSteps[index] : 10_000
+                if !jokerAssigned && steps < goals.dailyGoal {
+                    usedJoker = true
+                    jokerAssigned = true
+                } else {
+                    usedJoker = false
+                }
+            }
+            records[key] = StepDayRecord(
+                dateKey: key,
+                steps: steps,
+                distanceMeters: Double(steps) * 0.76,
+                usedJoker: usedJoker,
+                lastUpdated: now
+            )
+        }
+
+        let previousKeys = DateKey.weekDayKeys(weekOffset: -1, referenceDate: now, calendar: calendar)
+        for key in previousKeys {
+            records[key] = StepDayRecord(
+                dateKey: key,
+                steps: 9_850,
+                distanceMeters: Double(9_850) * 0.76,
+                lastUpdated: now
+            )
+        }
+
+        let summary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: goals,
+            referenceDate: now,
+            calendar: calendar
+        )
+        let widgetDays = summary.days.map { day in
+            WidgetWeekDay(
+                dateKey: day.dateKey,
+                shortLabel: day.shortLabel,
+                steps: day.steps,
+                tier: day.tier,
+                usedJoker: day.usedJoker,
+                isToday: day.isToday,
+                isFuture: day.isFuture,
+                barRatioToGold: day.barRatioToGold
+            )
+        }
+
+        return WidgetSnapshot(
+            dateKey: todayKey,
+            todaySteps: 7_600,
+            dailyGoal: goals.dailyGoal,
+            goldGoal: goals.goldGoal,
+            weeklyAverageGoal: goals.weeklyAverageGoal,
+            weeklyAverage: summary.dailyAverage,
             dailyStreak: 12,
             weeklyStreak: 2,
             jokersRemaining: 1,
             usedJokerToday: false,
-            goldStreak: 0
+            goldStreak: 0,
+            weekNumber: summary.weekNumber,
+            weekRangeLabel: summary.rangeLabel,
+            weekDays: widgetDays,
+            weeklyTotalSteps: summary.totalSteps,
+            weeklyDistanceMeters: summary.totalDistanceMeters,
+            weeklyGoldDaysCount: summary.goldDaysCount,
+            weeklyPreviousAverage: summary.previousWeekAverage,
+            weeklyDeltaFromPrevious: summary.deltaFromPreviousWeek,
+            lastUpdated: now
         )
     }
 }

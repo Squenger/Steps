@@ -261,6 +261,19 @@ public enum StepMetricsEngine {
             calendar: calendar
         )
 
+        let widgetDays = summary.days.map { day in
+            WidgetWeekDay(
+                dateKey: day.dateKey,
+                shortLabel: day.shortLabel,
+                steps: day.steps,
+                tier: day.tier,
+                usedJoker: day.usedJoker,
+                isToday: day.isToday,
+                isFuture: day.isFuture,
+                barRatioToGold: day.barRatioToGold
+            )
+        }
+
         return WidgetSnapshot(
             dateKey: todayKey,
             todaySteps: todayRecord?.steps ?? 0,
@@ -273,6 +286,14 @@ public enum StepMetricsEngine {
             jokersRemaining: streaks.jokersRemainingThisWeek,
             usedJokerToday: todayRecord?.usedJoker ?? false,
             goldStreak: streaks.currentGoldStreak,
+            weekNumber: summary.weekNumber,
+            weekRangeLabel: summary.rangeLabel,
+            weekDays: widgetDays,
+            weeklyTotalSteps: summary.totalSteps,
+            weeklyDistanceMeters: summary.totalDistanceMeters,
+            weeklyGoldDaysCount: summary.goldDaysCount,
+            weeklyPreviousAverage: summary.previousWeekAverage,
+            weeklyDeltaFromPrevious: summary.deltaFromPreviousWeek,
             lastUpdated: referenceDate
         )
     }
