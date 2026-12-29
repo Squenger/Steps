@@ -86,14 +86,14 @@ public final class StepsViewModel {
         self.errorMessage = nil
         self.notificationAuthStatus = .notDetermined
         self.todayHourlyBuckets = loadedTodayHourly
-        self.isLoadingTodayHourly = false
-        if !loadedTodayHourly.isEmpty {
-            self.hourlyCacheByDateKey[todayKey] = loadedTodayHourly
-        }
 
         #if targetEnvironment(simulator)
         self.simulatedTodaySteps = pedometer.simulatedTodaySteps
         #endif
+
+        if !loadedTodayHourly.isEmpty {
+            self.hourlyCacheByDateKey[todayKey] = loadedTodayHourly
+        }
     }
 
     public func onAppear() async {
