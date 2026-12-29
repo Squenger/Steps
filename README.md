@@ -34,7 +34,7 @@ Dans Xcode, sélectionnez la cible `Steps` (et `StepsWidget`) pour renseigner vo
 
 ## Compilation continue sur GitHub Actions
 
-Le workflow `.github/workflows/ios-ci.yml` s'exécute à chaque `push` ou `pull_request` sur `main`, ainsi qu'à la demande (`workflow_dispatch`), sur `macos-latest`. Il génère le projet avec XcodeGen, lance `StepsTests` sur un simulateur iPhone disponible, compile `Steps` en configuration `Release` sans signature, vérifie la présence de `PlugIns/StepsWidget.appex`, puis publie `Steps.ipa` sous le nom d'artefact `Steps-unsigned-ipa` (conservé 30 jours).
+Le workflow `.github/workflows/ios-ci.yml` s'exécute à chaque `push` ou `pull_request` sur `main`, ainsi qu'à la demande (`workflow_dispatch`), sur `macos-15-intel`. Il génère le projet avec XcodeGen, lance `StepsTests` sur un simulateur iPhone disponible, compile `Steps` en configuration `Release` sans signature, vérifie la présence de `PlugIns/StepsWidget.appex`, puis publie `Steps.ipa` sous le nom d'artefact `Steps-unsigned-ipa` (conservé 30 jours).
 
 ## Installation sur iPhone
 

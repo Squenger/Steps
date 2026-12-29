@@ -18,7 +18,7 @@ struct StepsWidgetEntryView: View {
                 AccessoryRectangularStepsView(snapshot: entry.snapshot)
             case .accessoryInline:
                 AccessoryInlineStepsView(snapshot: entry.snapshot)
-            @unknown default:
+            default:
                 SmallChronoWidgetView(snapshot: entry.snapshot)
             }
         }
