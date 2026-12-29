@@ -35,6 +35,10 @@ public enum ChronoColorScale {
         )
     }
 
+    public static let goalGreen = progressColor(for: 1.0)
+    public static let jokerViolet = Color(red: 155.0 / 255.0, green: 114.0 / 255.0, blue: 242.0 / 255.0)
+    public static let jokerVioletSoft = Color(red: 124.0 / 255.0, green: 82.0 / 255.0, blue: 214.0 / 255.0)
+
     public static func progressHue(for mainRatio: Double) -> Double {
         let t = mainRatio.isFinite ? min(max(mainRatio, 0.0), 1.0) : 0.0
         if t < 0.55 {

@@ -22,6 +22,12 @@ public struct RootTabView: View {
                     Label("Semaine", systemImage: "chart.bar.xaxis")
                 }
 
+            StatisticsView(viewModel: viewModel)
+                .chronoTabBarStyle()
+                .tabItem {
+                    Label("Statistiques", systemImage: "calendar")
+                }
+
             NotificationsView(viewModel: viewModel)
                 .chronoTabBarStyle()
                 .tabItem {

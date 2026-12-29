@@ -46,6 +46,13 @@
 - Histogramme horaire (0h à 23h) coloré en dégradé continu de ≤ 300 pas/h (rouge) à ≥ 2 000 pas/h (vert), affiché dans Aujourd'hui et accessible au toucher pour chacun des 7 derniers jours dans la vue Semaine.
 - Total de kilomètres parcourus sur la semaine affiché en pied de page de la vue Semaine.
 
+## 7. Évolutions v1.2
+- Onglet Statistiques avec calendrier mensuel navigable mois par mois.
+- Jours en vert pour l'objectif atteint, en doré pour le palier bonus, avec des liaisons entre jours consécutifs d'une série.
+- Marqueur violet réservé aux jours sauvés avec un joker.
+- Jeu de données du simulateur étendu aux 6 semaines précédentes.
+- Tests unitaires du calendrier (`CalendarMonthEngineTests`).
+
 ---
 
 ## Feuille de route
@@ -55,3 +62,4 @@
 4. [ ] Développement SwiftUI + WidgetKit + Notifications
 5. [ ] Installation sur iPhone & configuration du renouvellement automatique (SideStore)
 6. [x] Version 1.1 : histogramme horaire, km et étages sous le cadran, km hebdomadaires
+7. [x] Version 1.2 : onglet Statistiques, calendrier mensuel, marqueur joker violet et tests `CalendarMonthEngineTests`

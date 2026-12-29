@@ -16,6 +16,8 @@ public final class StepsViewModel {
     public var currentWeekSummary: WeekSummary
     public var selectedWeekOffset: Int
     public var selectedWeekSummary: WeekSummary
+    public var selectedMonthOffset: Int
+    public var selectedMonthCalendar: CalendarMonthSummary
     public var authorizationStatus: CMAuthorizationStatus
     public var isStepCountingAvailable: Bool
     public var isRefreshing: Bool
@@ -68,6 +70,12 @@ public final class StepsViewModel {
             autoJokerKeys: initialStreaks.autoAppliedJokerDateKeys,
             referenceDate: now
         )
+        let initialMonth = CalendarMonthEngine.monthCalendar(
+            monthOffset: 0,
+            records: loadedRecords,
+            goals: loadedGoals,
+            referenceDate: now
+        )
 
         self.records = loadedRecords
         self.goals = loadedGoals
@@ -78,6 +86,8 @@ public final class StepsViewModel {
         self.currentWeekSummary = initialWeek
         self.selectedWeekOffset = 0
         self.selectedWeekSummary = initialWeek
+        self.selectedMonthOffset = 0
+        self.selectedMonthCalendar = initialMonth
         self.authorizationStatus = pedometer.authorizationStatus
         self.isStepCountingAvailable = pedometer.isStepCountingAvailable
         self.isRefreshing = false
@@ -250,6 +260,21 @@ public final class StepsViewModel {
             records: records,
             goals: goals,
             autoJokerKeys: streaks.autoAppliedJokerDateKeys,
+            referenceDate: Date()
+        )
+    }
+
+    public func setSelectedMonthOffset(_ offset: Int) {
+        let clamped = min(0, offset)
+        selectedMonthOffset = clamped
+        selectedMonthCalendar = monthCalendar(for: clamped)
+    }
+
+    public func monthCalendar(for offset: Int) -> CalendarMonthSummary {
+        CalendarMonthEngine.monthCalendar(
+            monthOffset: min(0, offset),
+            records: records,
+            goals: goals,
             referenceDate: Date()
         )
     }
@@ -444,6 +469,12 @@ public final class StepsViewModel {
                 autoJokerKeys: streaks.autoAppliedJokerDateKeys,
                 referenceDate: referenceDate
             )
+        selectedMonthCalendar = CalendarMonthEngine.monthCalendar(
+            monthOffset: selectedMonthOffset,
+            records: records,
+            goals: goals,
+            referenceDate: referenceDate
+        )
 
         guard reloadWidget else { return }
         let snapshot = StepMetricsEngine.buildSnapshot(

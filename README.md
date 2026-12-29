@@ -14,6 +14,8 @@ Le suivi inclut aussi des règles de notification configurables (rappels conditi
 
 Dans l'écran Aujourd'hui, la distance en kilomètres et les étages montés s'affichent directement sous le cadran, suivis d'un histogramme horaire en dégradé continu (de ≤ 300 pas/h en rouge jusqu'à ≥ 2 000 pas/h en vert). Dans l'onglet Semaine, toucher l'un des 7 derniers jours ouvre son histogramme heure par heure, et le pied de page indique la distance totale parcourue sur la semaine.
 
+L'onglet Statistiques affiche un calendrier mensuel que l'on parcourt mois par mois. Les jours où l'objectif est atteint sont verts, ceux du palier bonus sont dorés et les jours sauvés avec un joker portent un marqueur violet. Des liaisons relient les jours consécutifs d'une série. Toucher une date ouvre sa fiche de détail, avec accès à l'histogramme horaire sur les 7 derniers jours.
+
 ## Structure du dépôt
 
 Le projet repose sur XcodeGen (`project.yml`) pour éviter de versionner `Steps.xcodeproj`. Trois cibles sont définies :

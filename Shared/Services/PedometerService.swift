@@ -274,6 +274,16 @@ public final class PedometerService: @unchecked Sendable {
         let calendar = DateKey.isoCalendar
         let todayKey = DateKey.string(from: now, calendar: calendar)
 
+        let historicalWeeks: [(offset: Int, values: [Int])] = [
+            // Six weeks ago: green/gold streak with Thu auto-joker bridging Wed–Fri.
+            (-6, [10_320, 11_480, 15_640, 8_190, 10_760, 12_150, 10_490]),
+            // Five weeks ago: Gold Tue, Thu auto-joker followed by Fri rest day, weekend rebound.
+            (-5, [10_210, 15_280, 10_640, 6_450, 7_180, 10_360, 11_420]),
+            // Four weeks ago: Gold Tue/Sat with Thu auto-joker bridging Wed–Fri.
+            (-4, [12_480, 15_890, 10_540, 9_120, 10_680, 16_120, 10_290]),
+            // Three weeks ago: Wed auto-joker, Gold Fri, Sat–Sun rest so week -2 begins fresh.
+            (-3, [10_450, 11_210, 7_840, 10_830, 15_190, 6_920, 5_840])
+        ]
         // Two weeks ago: Tue Gold (15 420) and Thu (12 750); Tue–Sun starts the 12-day streak.
         let twoWeeksAgoValues = [9_840, 15_420, 10_460, 12_750, 10_880, 10_240, 10_620]
         // Previous week: sums to 67 060 (9 580/day avg); Sun uses 1 auto-joker to preserve the streak.
@@ -282,7 +292,14 @@ public final class PedometerService: @unchecked Sendable {
         let currentWeekValues = [10_420, 15_420, 8_250, 12_750, 10_380, 10_520]
 
         var records: [StepDayRecord] = []
-        records.reserveCapacity(21)
+        records.reserveCapacity(49)
+
+        for week in historicalWeeks {
+            let keys = DateKey.weekDayKeys(weekOffset: week.offset, referenceDate: now, calendar: calendar)
+            for (index, key) in keys.enumerated() where index < week.values.count {
+                records.append(Self.makeSimulatedRecord(dateKey: key, steps: week.values[index], lastUpdated: now))
+            }
+        }
 
         let twoWeeksAgoKeys = DateKey.weekDayKeys(weekOffset: -2, referenceDate: now, calendar: calendar)
         for (index, key) in twoWeeksAgoKeys.enumerated() where index < twoWeeksAgoValues.count {

@@ -19,6 +19,10 @@ Les fonds et les textes restent neutres afin que la couleur serve uniquement à 
 | Or moyen | `#C89B2B` | Départ du dégradé doré |
 | Or foncé | `#B8871B` | Fin du dégradé doré |
 | Accent or | `#E8C55A` | `AccentColor` global de l'application et repère 12 h |
+| Violet joker | `#9B72F2` | Marqueur et anneau des jours sauvés au joker dans le calendrier Statistiques |
+| Violet joker doux | `#7C52D6` | Liaison de série associée aux jours sauvés au joker |
+
+Dans toute l'application, le violet est réservé exclusivement aux jours sauvés au joker dans le calendrier Statistiques.
 
 ## Échelle de progression
 
