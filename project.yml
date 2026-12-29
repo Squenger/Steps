@@ -19,15 +19,13 @@ targets:
           - Info.plist
           - Steps.entitlements
       - path: Shared
-    info:
-      path: StepsApp/Info.plist
-    entitlements:
-      path: StepsApp/Steps.entitlements
     dependencies:
       - target: StepsWidget
         embed: true
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.squenger.steps
+      INFOPLIST_FILE: StepsApp/Info.plist
+      CODE_SIGN_ENTITLEMENTS: StepsApp/Steps.entitlements
       CODE_SIGN_STYLE: Automatic
       SWIFT_VERSION: "5.9"
       SWIFT_STRICT_CONCURRENCY: minimal
@@ -49,12 +47,10 @@ targets:
           - Info.plist
           - StepsWidget.entitlements
       - path: Shared
-    info:
-      path: StepsWidget/Info.plist
-    entitlements:
-      path: StepsWidget/StepsWidget.entitlements
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.squenger.steps.widget
+      INFOPLIST_FILE: StepsWidget/Info.plist
+      CODE_SIGN_ENTITLEMENTS: StepsWidget/StepsWidget.entitlements
       CODE_SIGN_STYLE: Automatic
       SWIFT_VERSION: "5.9"
       SWIFT_STRICT_CONCURRENCY: minimal

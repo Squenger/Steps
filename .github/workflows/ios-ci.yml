@@ -25,10 +25,27 @@ jobs:
         run: xcodebuild -version
 
       - name: Install XcodeGen
-        run: which xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip
+            unzip -q -o /tmp/xcodegen.zip -d /tmp
+            /tmp/xcodegen/install.sh
+            rm -rf /tmp/xcodegen /tmp/xcodegen.zip
+          fi
+          xcodegen --version
 
       - name: Generate Xcode project
         run: xcodegen generate
+
+      - name: Verify plists and entitlements intact
+        run: |
+          set -euo pipefail
+          git diff --exit-code StepsApp/Info.plist StepsWidget/Info.plist StepsApp/Steps.entitlements StepsWidget/StepsWidget.entitlements
+          plutil -lint StepsApp/Info.plist StepsWidget/Info.plist
+          grep -q "com.apple.widgetkit-extension" StepsWidget/Info.plist
+          grep -q "group.com.squenger.steps" StepsApp/Steps.entitlements
+          grep -q "group.com.squenger.steps" StepsWidget/StepsWidget.entitlements
 
       - name: Select iPhone simulator
         run: |
