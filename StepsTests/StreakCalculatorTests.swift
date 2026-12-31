@@ -232,8 +232,19 @@ final class StreakCalculatorTests: XCTestCase {
         XCTAssertEqual(meetingCurrent.currentWeeklyStreak, 2)
         XCTAssertEqual(meetingCurrent.bestWeeklyStreak, 2)
 
+        // W22 ends with an active daily streak, so Monday's miss triggers W23's auto-joker and is excluded from the average.
         records["2026-06-01"]?.steps = 8_000
         records["2026-06-02"]?.steps = 10_000
+        let autoJokerExcluded = StreakCalculator.compute(
+            records: records,
+            goals: defaultGoals,
+            referenceDate: tuesdayW23,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(autoJokerExcluded.currentWeeklyStreak, 2)
+        XCTAssertEqual(autoJokerExcluded.bestWeeklyStreak, 2)
+
+        records["2026-06-02"]?.steps = 9_000
         let belowCurrent = StreakCalculator.compute(
             records: records,
             goals: defaultGoals,
