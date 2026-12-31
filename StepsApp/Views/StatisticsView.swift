@@ -769,7 +769,7 @@ public struct StatisticsView: View {
                 Text("\(ChronoColorScale.formatSteps(cell.steps)) pas")
                     .font(.system(size: 24, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(ChronoColorScale.primaryText)
+                    .foregroundStyle(dayStepCountColor(for: cell.status))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
@@ -917,6 +917,17 @@ public struct StatisticsView: View {
         }
     }
 
+    private func dayStepCountColor(for status: CalendarDayStatus) -> Color {
+        switch status {
+        case .goldReached:
+            return ChronoColorScale.goldAccent
+        case .goalReached:
+            return ChronoColorScale.goalGreen
+        case .jokerSaved, .missed, .empty, .future:
+            return ChronoColorScale.primaryText
+        }
+    }
+
     // MARK: - Hourly Detail Sheet
 
     private func hourlyDetailSheet(for cell: CalendarDayCell) -> some View {
@@ -962,7 +973,7 @@ public struct StatisticsView: View {
                         Text("\(ChronoColorScale.formatSteps(cell.steps)) pas")
                             .font(.system(size: 24, weight: .semibold))
                             .monospacedDigit()
-                            .foregroundStyle(ChronoColorScale.primaryText)
+                            .foregroundStyle(dayStepCountColor(for: cell.status))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
 

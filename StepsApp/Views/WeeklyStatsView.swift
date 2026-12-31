@@ -592,7 +592,7 @@ public struct WeeklyStatsView: View {
                         Text("\(ChronoColorScale.formatSteps(day.steps)) pas")
                             .font(.system(size: 24, weight: .semibold))
                             .monospacedDigit()
-                            .foregroundStyle(ChronoColorScale.primaryText)
+                            .foregroundStyle(ChronoColorScale.stepCountColor(for: day.tier))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
 
@@ -734,7 +734,7 @@ public struct WeeklyStatsView: View {
                     .foregroundStyle(ChronoColorScale.secondaryText)
             }
 
-            Text("L'objectif hebdomadaire porte sur la moyenne réelle (ex. 8 000 + 12 000 = 10 000).")
+            Text("L'objectif hebdomadaire porte sur la moyenne des jours hors joker.")
                 .font(.system(size: 12))
                 .foregroundStyle(ChronoColorScale.tertiaryText)
                 .fixedSize(horizontal: false, vertical: true)

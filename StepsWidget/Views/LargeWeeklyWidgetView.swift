@@ -92,10 +92,6 @@ public struct LargeWeeklyWidgetView: View {
     public var body: some View {
         let currentGoals = goals
         let week = resolvedWeek
-        let isTodayGold = StepMetricsEngine.dailyProgress(
-            steps: max(0, snapshot.todaySteps),
-            goals: currentGoals
-        ).tier == .goldReached
 
         VStack(alignment: .leading, spacing: 0) {
             headerRow(week: week)
@@ -123,12 +119,7 @@ public struct LargeWeeklyWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay {
             ContainerRelativeShape()
-                .strokeBorder(
-                    isTodayGold
-                        ? ChronoColorScale.goldAccent.opacity(0.38)
-                        : (snapshot.activeStreak.isGold ? ChronoColorScale.goldAccent.opacity(0.28) : ChronoColorScale.hairline),
-                    lineWidth: 1
-                )
+                .strokeBorder(ChronoColorScale.hairline, lineWidth: 1)
         }
     }
 
@@ -195,7 +186,6 @@ public struct LargeWeeklyWidgetView: View {
         let weeklyAverage = max(0, snapshot.weeklyAverage)
         let weeklyGoal = max(1, goals.weeklyAverageGoal)
         let isGoalMet = weeklyAverage >= weeklyGoal
-        let remaining = max(0, weeklyGoal - weeklyAverage)
 
         return VStack(alignment: .leading, spacing: 1) {
             Text("Moyenne sem.")
@@ -222,7 +212,7 @@ public struct LargeWeeklyWidgetView: View {
                 .monospacedDigit()
                 .foregroundStyle(ChronoColorScale.goalGreen)
             } else {
-                Text("Reste \(ChronoColorScale.formatSteps(remaining))/j")
+                Text("Obj. \(compactGoal(weeklyGoal))/j")
                     .font(.system(size: 10.5))
                     .monospacedDigit()
                     .foregroundStyle(ChronoColorScale.secondaryText)
@@ -550,7 +540,7 @@ public struct LargeWeeklyWidgetView: View {
         if weeklyAverage >= weeklyGoal {
             parts.append("objectif \(ChronoColorScale.formatSteps(weeklyGoal)) validé")
         } else {
-            parts.append("reste \(ChronoColorScale.formatSteps(weeklyGoal - weeklyAverage)) par jour")
+            parts.append("objectif \(ChronoColorScale.formatSteps(weeklyGoal)) par jour")
         }
 
         if let streakLabel = snapshot.activeStreak.labelText {

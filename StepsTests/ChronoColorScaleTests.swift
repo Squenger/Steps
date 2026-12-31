@@ -90,4 +90,26 @@ final class ChronoColorScaleTests: XCTestCase {
         XCTAssertEqual(ChronoColorScale.formatKilometers(52_410), "52,4 km")
         XCTAssertEqual(ChronoColorScale.formatKilometers(.nan), "0,0 km")
     }
+
+    func testStepCountColorForTier() {
+        XCTAssertEqual(ChronoColorScale.stepCountColor(for: DailyTier.inProgress), ChronoColorScale.primaryText)
+        XCTAssertEqual(
+            ChronoColorScale.stepCountColor(for: DailyTier.inProgress, defaultColor: ChronoColorScale.secondaryText),
+            ChronoColorScale.secondaryText
+        )
+        XCTAssertEqual(ChronoColorScale.stepCountColor(for: DailyTier.goalReached), ChronoColorScale.goalGreen)
+        XCTAssertEqual(
+            ChronoColorScale.stepCountColor(for: DailyTier.goalReached, defaultColor: ChronoColorScale.secondaryText),
+            ChronoColorScale.goalGreen
+        )
+        XCTAssertEqual(ChronoColorScale.stepCountColor(for: DailyTier.goldReached), ChronoColorScale.goldAccent)
+        XCTAssertEqual(
+            ChronoColorScale.stepCountColor(for: DailyTier.goldReached, defaultColor: ChronoColorScale.secondaryText),
+            ChronoColorScale.goldAccent
+        )
+    }
+
+    func testDialWellTokensAreDistinct() {
+        XCTAssertNotEqual(ChronoColorScale.dialWell, ChronoColorScale.dialWellDeep)
+    }
 }

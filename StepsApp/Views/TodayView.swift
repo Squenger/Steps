@@ -254,7 +254,7 @@ public struct TodayView: View {
         case .goldReached:
             return "Jour doré atteint"
         case .goalReached:
-            return "Bonus Gold : reste \(ChronoColorScale.formatSteps(progress.remainingForGold)) pas"
+            return "Objectif atteint (palier Or : \(ChronoColorScale.formatSteps(viewModel.goals.goldGoal)))"
         case .inProgress:
             return "Reste \(ChronoColorScale.formatSteps(progress.remainingForMain)) pas pour \(ChronoColorScale.formatSteps(viewModel.goals.dailyGoal))"
         }
@@ -264,7 +264,9 @@ public struct TodayView: View {
         switch viewModel.dailyProgress.tier {
         case .goldReached:
             return ChronoColorScale.goldAccent
-        case .goalReached, .inProgress:
+        case .goalReached:
+            return ChronoColorScale.goalGreen
+        case .inProgress:
             return ChronoColorScale.secondaryText
         }
     }

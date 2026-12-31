@@ -133,8 +133,8 @@ final class StepMetricsEngineTests: XCTestCase {
         )
 
         XCTAssertEqual(summary.totalSteps, 60_000)
-        XCTAssertEqual(summary.dailyAverage, 8_571)
-        XCTAssertFalse(summary.isWeeklyGoalMet)
+        XCTAssertEqual(summary.dailyAverage, 10_000)
+        XCTAssertTrue(summary.isWeeklyGoalMet)
         XCTAssertTrue(summary.jokerUsedInWeek)
         XCTAssertTrue(summary.days[1].usedJoker)
         XCTAssertTrue(summary.days[2].usedJoker)
@@ -232,7 +232,7 @@ final class StepMetricsEngineTests: XCTestCase {
         XCTAssertEqual(snapshot.dailyGoal, 10_000)
         XCTAssertEqual(snapshot.goldGoal, 15_000)
         XCTAssertEqual(snapshot.weeklyAverageGoal, 10_000)
-        XCTAssertEqual(snapshot.weeklyAverage, 10_000)
+        XCTAssertEqual(snapshot.weeklyAverage, 12_000)
         XCTAssertEqual(snapshot.dailyStreak, 2)
         XCTAssertEqual(snapshot.goldStreak, 0)
         XCTAssertEqual(snapshot.activeStreak, .standard(days: 2))
@@ -511,11 +511,11 @@ final class StepMetricsEngineTests: XCTestCase {
         XCTAssertTrue(snapshot.weekRangeLabel.contains("17"))
         XCTAssertTrue(snapshot.weekRangeLabel.contains("–"))
         XCTAssertEqual(snapshot.weeklyTotalSteps, 33_000)
-        XCTAssertEqual(snapshot.weeklyAverage, 11_000)
+        XCTAssertEqual(snapshot.weeklyAverage, 13_500)
         XCTAssertEqual(snapshot.weeklyDistanceMeters, 25_080.75, accuracy: 0.001)
         XCTAssertEqual(snapshot.weeklyGoldDaysCount, 1)
         XCTAssertEqual(snapshot.weeklyPreviousAverage, 9_000)
-        XCTAssertEqual(snapshot.weeklyDeltaFromPrevious, 2_000)
+        XCTAssertEqual(snapshot.weeklyDeltaFromPrevious, 4_500)
 
         guard snapshot.weekDays.count == 7 else {
             XCTFail("Expected 7 weekDays, got \(snapshot.weekDays.count)")
@@ -597,5 +597,264 @@ final class StepMetricsEngineTests: XCTestCase {
             placeholder.weeklyAverage - placeholder.weeklyPreviousAverage
         )
         XCTAssertTrue(placeholder.weekDays.filter { $0.isFuture }.allSatisfy { $0.steps == 0 })
+    }
+
+    func testWeeklyAverageExcludesManualOrAutoJokerWithNonZeroSteps() {
+        let sunday = makeDate(year: 2026, month: 5, day: 10, hour: 18)
+
+        let manualRecords = makeRecords([
+            ("2026-05-04", 10_200, false),
+            ("2026-05-05", 10_200, false),
+            ("2026-05-06", 10_200, false),
+            ("2026-05-07", 10_200, false),
+            ("2026-05-08", 10_200, false),
+            ("2026-05-09", 10_200, false),
+            ("2026-05-10", 1_400, true)
+        ])
+        let manualSummary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: manualRecords,
+            goals: defaultGoals,
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(manualSummary.totalSteps, 62_600)
+        XCTAssertEqual(manualSummary.dailyAverage, 10_200)
+        XCTAssertTrue(manualSummary.isWeeklyGoalMet)
+        XCTAssertTrue(manualSummary.jokerUsedInWeek)
+        XCTAssertTrue(manualSummary.days[6].usedJoker)
+
+        let autoRecords = makeRecords([
+            ("2026-05-04", 10_200, false),
+            ("2026-05-05", 10_200, false),
+            ("2026-05-06", 10_200, false),
+            ("2026-05-07", 10_200, false),
+            ("2026-05-08", 10_200, false),
+            ("2026-05-09", 10_200, false),
+            ("2026-05-10", 1_400, false)
+        ])
+        let autoSummary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: autoRecords,
+            goals: defaultGoals,
+            autoJokerKeys: ["2026-05-10"],
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(autoSummary.totalSteps, 62_600)
+        XCTAssertEqual(autoSummary.dailyAverage, 10_200)
+        XCTAssertTrue(autoSummary.isWeeklyGoalMet)
+        XCTAssertTrue(autoSummary.jokerUsedInWeek)
+        XCTAssertTrue(autoSummary.days[6].usedJoker)
+    }
+
+    func testWeeklyAverageStillFailsWhenRemainingDaysAreBelowGoal() {
+        let sunday = makeDate(year: 2026, month: 5, day: 10, hour: 18)
+        let records = makeRecords([
+            ("2026-05-04", 9_200, false),
+            ("2026-05-05", 9_200, false),
+            ("2026-05-06", 9_200, false),
+            ("2026-05-07", 9_200, false),
+            ("2026-05-08", 9_200, false),
+            ("2026-05-09", 9_200, false),
+            ("2026-05-10", 1_000, true)
+        ])
+
+        let summary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(summary.totalSteps, 56_200)
+        XCTAssertEqual(summary.dailyAverage, 9_200)
+        XCTAssertFalse(summary.isWeeklyGoalMet)
+    }
+
+    func testPreviousWeekAverageAndDeltaExcludeJokerDayInPreviousWeek() {
+        let wednesday = makeDate(year: 2026, month: 5, day: 13, hour: 14)
+
+        let manualRecords = makeRecords([
+            ("2026-05-04", 10_200, false),
+            ("2026-05-05", 10_200, false),
+            ("2026-05-06", 10_200, false),
+            ("2026-05-07", 10_200, false),
+            ("2026-05-08", 10_200, false),
+            ("2026-05-09", 10_200, false),
+            ("2026-05-10", 1_400, true),
+            ("2026-05-11", 11_000, false),
+            ("2026-05-12", 11_000, false),
+            ("2026-05-13", 11_000, false)
+        ])
+        let manualSummary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: manualRecords,
+            goals: defaultGoals,
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(manualSummary.dailyAverage, 11_000)
+        XCTAssertEqual(manualSummary.previousWeekAverage, 10_200)
+        XCTAssertEqual(manualSummary.deltaFromPreviousWeek, 800)
+
+        let autoRecords = makeRecords([
+            ("2026-05-04", 10_200, false),
+            ("2026-05-05", 10_200, false),
+            ("2026-05-06", 10_200, false),
+            ("2026-05-07", 10_200, false),
+            ("2026-05-08", 10_200, false),
+            ("2026-05-09", 10_200, false),
+            ("2026-05-10", 1_400, false),
+            ("2026-05-11", 11_000, false),
+            ("2026-05-12", 11_000, false),
+            ("2026-05-13", 11_000, false)
+        ])
+        let autoSummary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: autoRecords,
+            goals: defaultGoals,
+            autoJokerKeys: ["2026-05-10"],
+            referenceDate: wednesday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(autoSummary.dailyAverage, 11_000)
+        XCTAssertEqual(autoSummary.previousWeekAverage, 10_200)
+        XCTAssertEqual(autoSummary.deltaFromPreviousWeek, 800)
+    }
+
+    func testGoalReachedDayWithUsedJokerIsNotExcludedFromWeeklyAverage() {
+        let sunday = makeDate(year: 2026, month: 5, day: 10, hour: 18)
+        let records = makeRecords([
+            ("2026-05-04", 10_000, false),
+            ("2026-05-05", 10_000, false),
+            ("2026-05-06", 10_000, false),
+            ("2026-05-07", 10_000, false),
+            ("2026-05-08", 10_000, false),
+            ("2026-05-09", 10_000, false),
+            ("2026-05-10", 12_000, true)
+        ])
+
+        let summary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(summary.totalSteps, 72_000)
+        XCTAssertEqual(summary.dailyAverage, 10_285)
+        XCTAssertTrue(summary.isWeeklyGoalMet)
+    }
+
+    func testSingleElapsedJokerDayInCurrentWeekReturnsZeroAverageWithoutCrash() {
+        let monday = makeDate(year: 2026, month: 5, day: 11, hour: 15)
+        let records = makeRecords([
+            ("2026-05-11", 3_000, true)
+        ])
+
+        let summary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            referenceDate: monday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(summary.totalSteps, 3_000)
+        XCTAssertEqual(summary.dailyAverage, 0)
+        XCTAssertFalse(summary.isWeeklyGoalMet)
+    }
+
+    func testZeroWeeklyJokerLimitDisablesJokerExclusion() {
+        let sunday = makeDate(year: 2026, month: 5, day: 10, hour: 18)
+        let noJokerGoals = UserGoals(
+            dailyGoal: 10_000,
+            goldGoal: 15_000,
+            weeklyAverageGoal: 10_000,
+            weeklyJokerLimit: 0
+        )
+        let manualRecords = makeRecords([
+            ("2026-05-04", 10_200, false),
+            ("2026-05-05", 10_200, false),
+            ("2026-05-06", 10_200, false),
+            ("2026-05-07", 10_200, false),
+            ("2026-05-08", 10_200, false),
+            ("2026-05-09", 10_200, false),
+            ("2026-05-10", 1_400, true)
+        ])
+        let manualSummary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: manualRecords,
+            goals: noJokerGoals,
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(manualSummary.totalSteps, 62_600)
+        XCTAssertEqual(manualSummary.dailyAverage, 8_942)
+        XCTAssertFalse(manualSummary.isWeeklyGoalMet)
+
+        let autoRecords = makeRecords([
+            ("2026-05-04", 10_200, false),
+            ("2026-05-05", 10_200, false),
+            ("2026-05-06", 10_200, false),
+            ("2026-05-07", 10_200, false),
+            ("2026-05-08", 10_200, false),
+            ("2026-05-09", 10_200, false),
+            ("2026-05-10", 1_400, false)
+        ])
+        let autoSummary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: autoRecords,
+            goals: noJokerGoals,
+            autoJokerKeys: ["2026-05-10"],
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(autoSummary.totalSteps, 62_600)
+        XCTAssertEqual(autoSummary.dailyAverage, 8_942)
+        XCTAssertFalse(autoSummary.isWeeklyGoalMet)
+    }
+
+    func testManualJokerTakesPriorityOverAutoJokerWithinWeeklyLimit() {
+        let sunday = makeDate(year: 2026, month: 5, day: 10, hour: 18)
+        let records = makeRecords([
+            ("2026-05-04", 10_000, false),
+            ("2026-05-05", 0, true),
+            ("2026-05-06", 4_000, false),
+            ("2026-05-07", 10_000, false),
+            ("2026-05-08", 10_000, false),
+            ("2026-05-09", 10_000, false),
+            ("2026-05-10", 10_000, false)
+        ])
+
+        let oneJokerSummary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: defaultGoals,
+            autoJokerKeys: ["2026-05-06"],
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(oneJokerSummary.totalSteps, 54_000)
+        XCTAssertEqual(oneJokerSummary.dailyAverage, 9_000)
+        XCTAssertFalse(oneJokerSummary.isWeeklyGoalMet)
+
+        let twoJokerGoals = UserGoals(
+            dailyGoal: 10_000,
+            goldGoal: 15_000,
+            weeklyAverageGoal: 10_000,
+            weeklyJokerLimit: 2
+        )
+        let twoJokerSummary = StepMetricsEngine.weekSummary(
+            weekOffset: 0,
+            records: records,
+            goals: twoJokerGoals,
+            autoJokerKeys: ["2026-05-06"],
+            referenceDate: sunday,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(twoJokerSummary.totalSteps, 54_000)
+        XCTAssertEqual(twoJokerSummary.dailyAverage, 10_000)
+        XCTAssertTrue(twoJokerSummary.isWeeklyGoalMet)
     }
 }

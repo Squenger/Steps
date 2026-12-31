@@ -244,7 +244,7 @@ final class StreakCalculatorTests: XCTestCase {
         XCTAssertEqual(belowCurrent.bestWeeklyStreak, 2)
     }
 
-    func testJokerDoesNotValidateWeeklyAverageGoal() {
+    func testJokerExcludesProtectedDayFromWeeklyAverageGoal() {
         let mondayW20 = makeDate(year: 2026, month: 5, day: 11)
         let records = makeRecords([
             ("2026-05-04", 10_000, false),
@@ -262,8 +262,8 @@ final class StreakCalculatorTests: XCTestCase {
             referenceDate: mondayW20,
             calendar: Self.parisCalendar
         )
-        XCTAssertEqual(report.currentWeeklyStreak, 0)
-        XCTAssertEqual(report.bestWeeklyStreak, 0)
+        XCTAssertEqual(report.currentWeeklyStreak, 1)
+        XCTAssertEqual(report.bestWeeklyStreak, 1)
     }
 
     func testBestStreaksPreserveHistoricalPeaksAfterBreak() {
@@ -430,5 +430,144 @@ final class StreakCalculatorTests: XCTestCase {
         )
         XCTAssertEqual(report.currentGoldStreak, 2)
         XCTAssertEqual(report.bestGoldStreak, 3)
+    }
+
+    func testWeeklyStreakExcludesManualAndAutoJokerWithNonZeroSteps() {
+        let mondayW20 = makeDate(year: 2026, month: 5, day: 11)
+
+        let manualRecords = makeRecords([
+            ("2026-05-04", 10_200, false),
+            ("2026-05-05", 10_200, false),
+            ("2026-05-06", 10_200, false),
+            ("2026-05-07", 10_200, false),
+            ("2026-05-08", 10_200, false),
+            ("2026-05-09", 10_200, false),
+            ("2026-05-10", 1_400, true)
+        ])
+        let manualReport = StreakCalculator.compute(
+            records: manualRecords,
+            goals: defaultGoals,
+            referenceDate: mondayW20,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(manualReport.currentWeeklyStreak, 1)
+        XCTAssertEqual(manualReport.bestWeeklyStreak, 1)
+        XCTAssertTrue(manualReport.autoAppliedJokerDateKeys.isEmpty)
+
+        let autoRecords = makeRecords([
+            ("2026-05-04", 10_200, false),
+            ("2026-05-05", 10_200, false),
+            ("2026-05-06", 10_200, false),
+            ("2026-05-07", 10_200, false),
+            ("2026-05-08", 10_200, false),
+            ("2026-05-09", 10_200, false),
+            ("2026-05-10", 1_400, false)
+        ])
+        let autoReport = StreakCalculator.compute(
+            records: autoRecords,
+            goals: defaultGoals,
+            referenceDate: mondayW20,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(autoReport.autoAppliedJokerDateKeys, ["2026-05-10"])
+        XCTAssertEqual(autoReport.currentWeeklyStreak, 1)
+        XCTAssertEqual(autoReport.bestWeeklyStreak, 1)
+    }
+
+    func testWeeklyStreakStillFailsWhenNonJokerDaysAverageBelowGoal() {
+        let mondayW20 = makeDate(year: 2026, month: 5, day: 11)
+        let records = makeRecords([
+            ("2026-05-04", 9_200, false),
+            ("2026-05-05", 9_200, false),
+            ("2026-05-06", 9_200, false),
+            ("2026-05-07", 9_200, false),
+            ("2026-05-08", 9_200, false),
+            ("2026-05-09", 9_200, false),
+            ("2026-05-10", 1_000, true)
+        ])
+
+        let report = StreakCalculator.compute(
+            records: records,
+            goals: defaultGoals,
+            referenceDate: mondayW20,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(report.currentWeeklyStreak, 0)
+        XCTAssertEqual(report.bestWeeklyStreak, 0)
+    }
+
+    func testWeeklyStreakHandlesSingleElapsedJokerDayInCurrentWeek() {
+        let mondayW20 = makeDate(year: 2026, month: 5, day: 11, hour: 15)
+        let records = makeRecords([
+            ("2026-05-11", 3_000, true)
+        ])
+
+        let report = StreakCalculator.compute(
+            records: records,
+            goals: defaultGoals,
+            referenceDate: mondayW20,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(report.currentWeeklyStreak, 0)
+        XCTAssertEqual(report.bestWeeklyStreak, 0)
+        XCTAssertEqual(report.jokersRemainingThisWeek, 0)
+    }
+
+    func testWeeklyStreakDoesNotExcludeGoalReachedDayWithUsedJoker() {
+        let mondayW20 = makeDate(year: 2026, month: 5, day: 11)
+        let goals = UserGoals(
+            dailyGoal: 10_000,
+            goldGoal: 15_000,
+            weeklyAverageGoal: 10_500,
+            weeklyJokerLimit: 1
+        )
+        // Mon–Sat avg 10 500; Sun hit dailyGoal (10 000) so it stays counted: 73 000 / 7 = 10 428 < 10 500.
+        let records = makeRecords([
+            ("2026-05-04", 10_500, false),
+            ("2026-05-05", 10_500, false),
+            ("2026-05-06", 10_500, false),
+            ("2026-05-07", 10_500, false),
+            ("2026-05-08", 10_500, false),
+            ("2026-05-09", 10_500, false),
+            ("2026-05-10", 10_000, true)
+        ])
+
+        let report = StreakCalculator.compute(
+            records: records,
+            goals: goals,
+            referenceDate: mondayW20,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(report.currentWeeklyStreak, 0)
+        XCTAssertEqual(report.bestWeeklyStreak, 0)
+    }
+
+    func testWeeklyStreakWithZeroJokerLimitDoesNotExcludeJokerDay() {
+        let mondayW20 = makeDate(year: 2026, month: 5, day: 11)
+        let goals = UserGoals(
+            dailyGoal: 10_000,
+            goldGoal: 15_000,
+            weeklyAverageGoal: 10_000,
+            weeklyJokerLimit: 0
+        )
+        let records = makeRecords([
+            ("2026-05-04", 10_200, false),
+            ("2026-05-05", 10_200, false),
+            ("2026-05-06", 10_200, false),
+            ("2026-05-07", 10_200, false),
+            ("2026-05-08", 10_200, false),
+            ("2026-05-09", 10_200, false),
+            ("2026-05-10", 1_400, true)
+        ])
+
+        let report = StreakCalculator.compute(
+            records: records,
+            goals: goals,
+            referenceDate: mondayW20,
+            calendar: Self.parisCalendar
+        )
+        XCTAssertEqual(report.currentWeeklyStreak, 0)
+        XCTAssertEqual(report.bestWeeklyStreak, 0)
+        XCTAssertEqual(report.jokersRemainingThisWeek, 0)
     }
 }

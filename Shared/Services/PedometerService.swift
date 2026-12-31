@@ -286,7 +286,7 @@ public final class PedometerService: @unchecked Sendable {
         ]
         // Two weeks ago: Tue–Thu 3-day gold streak (15 420, 15 860, 16 250); Tue–Sun starts the active streak.
         let twoWeeksAgoValues = [9_840, 15_420, 15_860, 16_250, 10_880, 10_240, 10_620]
-        // Previous week: sums to 67 060 (9 580/day avg); Sun uses 1 auto-joker to preserve the streak.
+        // Previous week: sums to 67 060 (10 250/day avg excluding Sun auto-joker); Sun (5 560) uses 1 auto-joker to preserve the streak.
         let previousWeekValues = [10_180, 10_410, 10_260, 10_120, 10_340, 10_190, 5_560]
         // Current week past days (Mon–Sat): mirrors Chronographe V2 mockup values before today.
         let currentWeekValues = [10_420, 15_420, 8_250, 12_750, 10_380, 10_520]

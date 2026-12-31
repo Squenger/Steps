@@ -16,6 +16,8 @@ public enum ChronoColorScale {
     public static let background = Color(red: 17.0 / 255.0, green: 17.0 / 255.0, blue: 19.0 / 255.0)
     public static let surface = Color(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 27.0 / 255.0)
     public static let surfaceElevated = Color(red: 31.0 / 255.0, green: 31.0 / 255.0, blue: 35.0 / 255.0)
+    public static let dialWell = Color(red: 21.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0)
+    public static let dialWellDeep = Color(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 13.0 / 255.0)
     public static let hairline = Color.white.opacity(0.08)
 
     public static let primaryText = Color(red: 245.0 / 255.0, green: 245.0 / 255.0, blue: 247.0 / 255.0)
@@ -38,6 +40,17 @@ public enum ChronoColorScale {
     public static let goalGreen = progressColor(for: 1.0)
     public static let jokerViolet = Color(red: 155.0 / 255.0, green: 114.0 / 255.0, blue: 242.0 / 255.0)
     public static let jokerVioletSoft = Color(red: 124.0 / 255.0, green: 82.0 / 255.0, blue: 214.0 / 255.0)
+
+    public static func stepCountColor(for tier: DailyTier, defaultColor: Color = primaryText) -> Color {
+        switch tier {
+        case .goldReached:
+            return goldAccent
+        case .goalReached:
+            return goalGreen
+        case .inProgress:
+            return defaultColor
+        }
+    }
 
     public static func progressHue(for mainRatio: Double) -> Double {
         let t = mainRatio.isFinite ? min(max(mainRatio, 0.0), 1.0) : 0.0

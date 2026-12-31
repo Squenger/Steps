@@ -22,149 +22,185 @@ public struct MediumChronoWidgetView: View {
 
     public var body: some View {
         let current = progress
-        let isGoldReached = current.tier == .goldReached
 
         ZStack(alignment: .topTrailing) {
-            HStack(spacing: 14) {
-                ZStack {
-                    ChronoDialView(
-                        steps: snapshot.todaySteps,
-                        dailyGoal: snapshot.dailyGoal,
-                        goldGoal: snapshot.goldGoal,
-                        showCenterLabels: false,
-                        compact: true,
-                        showPercentageInCenter: false
-                    )
+            GeometryReader { proxy in
+                let verticalPad: CGFloat = 10
+                let dialSize = min(max(116, proxy.size.height - verticalPad * 2), 146)
 
-                    Text("\(current.percentage)%")
-                        .font(.system(size: 13, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(isGoldReached ? ChronoColorScale.goldAccent : ChronoColorScale.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .accessibilityHidden(true)
-                }
-                .frame(width: 96, height: 96)
+                HStack(alignment: .center, spacing: 14) {
+                    ZStack {
+                        ChronoDialView(
+                            steps: snapshot.todaySteps,
+                            dailyGoal: snapshot.dailyGoal,
+                            goldGoal: snapshot.goldGoal,
+                            showCenterLabels: false,
+                            compact: true,
+                            showPercentageInCenter: false,
+                            tickStyle: .twelveHours,
+                            wellColor: ChronoColorScale.dialWell
+                        )
 
-                VStack(alignment: .leading, spacing: 7) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Text(ChronoColorScale.formatSteps(max(0, snapshot.todaySteps)))
-                                .font(.system(size: 26, weight: .semibold))
-                                .tracking(-0.9)
-                                .monospacedDigit()
-                                .foregroundStyle(ChronoColorScale.primaryText)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.65)
-
-                            Text("pas")
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundStyle(ChronoColorScale.tertiaryText)
-                        }
-                        .padding(.trailing, 28)
-
-                        Text(statusText(for: current))
-                            .font(.system(size: 12, weight: isGoldReached ? .medium : .regular))
+                        Text("\(current.percentage)%")
+                            .font(.system(size: 18, weight: .semibold))
                             .monospacedDigit()
-                            .foregroundStyle(isGoldReached ? ChronoColorScale.goldAccent : ChronoColorScale.secondaryText)
+                            .foregroundStyle(ChronoColorScale.stepCountColor(for: current.tier))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .minimumScaleFactor(0.7)
+                            .accessibilityHidden(true)
                     }
+                    .frame(width: dialSize, height: dialSize)
 
-                    Rectangle()
-                        .fill(ChronoColorScale.hairline)
-                        .frame(height: 1)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let streakLabel = snapshot.activeStreak.labelText {
-                            HStack(spacing: 4) {
-                                Image(systemName: "flame.fill")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(
-                                        snapshot.activeStreak.isGold
-                                            ? ChronoColorScale.goldAccent
-                                            : ChronoColorScale.goalGreen
-                                    )
-
-                                Text(streakLabel)
-                                    .font(.system(size: 12, weight: snapshot.activeStreak.isGold ? .semibold : .medium))
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(ChronoColorScale.formatSteps(max(0, snapshot.todaySteps)))
+                                    .font(.system(size: 29, weight: .semibold))
+                                    .tracking(-0.9)
                                     .monospacedDigit()
-                                    .foregroundStyle(
-                                        snapshot.activeStreak.isGold
-                                            ? ChronoColorScale.goldAccent
-                                            : ChronoColorScale.primaryText
-                                    )
+                                    .foregroundStyle(ChronoColorScale.stepCountColor(for: current.tier))
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.76)
+                                    .minimumScaleFactor(0.60)
+
+                                Text("pas")
+                                    .font(.system(size: 11.5, weight: .regular))
+                                    .foregroundStyle(ChronoColorScale.tertiaryText)
                             }
-                        }
 
-                        HStack(spacing: 4) {
-                            Text("Moy. sem.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(ChronoColorScale.secondaryText)
-
-                            Text(ChronoColorScale.formatSteps(max(0, snapshot.weeklyAverage)))
-                                .font(.system(size: 11, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(ChronoColorScale.primaryText)
+                            Text(statusText(for: current.tier))
+                                .font(.system(size: 11.5, weight: current.tier != .inProgress ? .medium : .regular))
+                                .foregroundStyle(statusColor(for: current.tier))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .padding(.trailing, 22)
+
+                        Rectangle()
+                            .fill(ChronoColorScale.hairline)
+                            .frame(height: 1)
+
+                        subRegisters
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(accessibilitySummary(for: current))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(accessibilitySummary(for: current))
+                .padding(.leading, 10)
+                .padding(.trailing, 14)
+                .padding(.vertical, verticalPad)
+                .frame(width: proxy.size.width, height: proxy.size.height)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             Button(intent: RefreshStepsIntent()) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(ChronoColorScale.secondaryText)
                     .frame(width: 24, height: 24)
-                    .background(Color.white.opacity(0.10), in: Circle())
+                    .background(Color.white.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Actualiser les pas")
-            .padding(12)
+            .padding(11)
         }
         .overlay {
             ContainerRelativeShape()
-                .strokeBorder(
-                    isGoldReached
-                        ? ChronoColorScale.goldAccent.opacity(0.38)
-                        : (snapshot.activeStreak.isGold ? ChronoColorScale.goldAccent.opacity(0.28) : ChronoColorScale.hairline),
-                    lineWidth: 1
-                )
+                .strokeBorder(ChronoColorScale.hairline, lineWidth: 1)
         }
     }
 
-    private func statusText(for progress: DailyProgress) -> String {
-        switch progress.tier {
+    @ViewBuilder
+    private var subRegisters: some View {
+        if snapshot.activeStreak != .none {
+            let streak = snapshot.activeStreak
+
+            HStack(alignment: .top, spacing: 11) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(streak.isGold ? "Série dorée" : "Série")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(
+                            streak.isGold
+                                ? ChronoColorScale.goldAccent
+                                : ChronoColorScale.secondaryText
+                        )
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+
+                    Text("\(streak.days) \(streak.days > 1 ? "jours" : "jour")")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(
+                            streak.isGold
+                                ? ChronoColorScale.goldAccent
+                                : ChronoColorScale.primaryText
+                        )
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Rectangle()
+                    .fill(ChronoColorScale.hairline)
+                    .frame(width: 1)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Moyenne")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(ChronoColorScale.secondaryText)
+                        .lineLimit(1)
+
+                    Text(ChronoColorScale.formatSteps(max(0, snapshot.weeklyAverage)))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(ChronoColorScale.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Moyenne")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(ChronoColorScale.secondaryText)
+                    .lineLimit(1)
+
+                Text("\(ChronoColorScale.formatSteps(max(0, snapshot.weeklyAverage))) / j")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(ChronoColorScale.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+        }
+    }
+
+    private func statusText(for tier: DailyTier) -> String {
+        switch tier {
         case .goldReached:
-            return "Jour doré atteint"
+            return "Jour doré"
         case .goalReached:
-            return "Bonus Gold : reste \(ChronoColorScale.formatSteps(progress.remainingForGold))"
+            return "Objectif atteint"
         case .inProgress:
-            return "Reste \(ChronoColorScale.formatSteps(progress.remainingForMain)) pour \(compactGoal(progress.dailyGoal))"
+            return "Aujourd'hui"
         }
     }
 
-    private func compactGoal(_ goal: Int) -> String {
-        if goal >= 1_000 && goal % 1_000 == 0 {
-            return "\(goal / 1_000)k"
+    private func statusColor(for tier: DailyTier) -> Color {
+        switch tier {
+        case .goldReached:
+            return ChronoColorScale.goldAccent
+        case .goalReached:
+            return ChronoColorScale.goalGreen
+        case .inProgress:
+            return ChronoColorScale.secondaryText
         }
-        return ChronoColorScale.formatSteps(goal)
     }
 
     private func accessibilitySummary(for progress: DailyProgress) -> String {
         var parts = [
             "\(ChronoColorScale.formatSteps(max(0, snapshot.todaySteps))) pas",
-            statusText(for: progress)
+            statusText(for: progress.tier)
         ]
         if let streakLabel = snapshot.activeStreak.labelText {
             parts.append(streakLabel)

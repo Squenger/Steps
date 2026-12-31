@@ -195,11 +195,22 @@ public enum StepMetricsEngine {
 
         let totalSteps = days.reduce(0) { $0 + $1.steps }
         let totalDistanceMeters = days.reduce(0.0) { $0 + ($1.isFuture ? 0.0 : $1.distanceMeters) }
-        let divisor = weekOffset < 0 ? 7 : max(1, days.filter { !$0.isFuture }.count)
-        let dailyAverage = totalSteps / divisor
+        let excludedKeys = excludedJokerKeysForWeek(
+            dayKeys: dayKeys,
+            todayKey: todayKey,
+            records: records,
+            goals: goals,
+            autoJokerKeys: autoJokerKeys
+        )
+        let countedDays = days.filter { !$0.isFuture && !excludedKeys.contains($0.dateKey) }
+        let countedSteps = countedDays.reduce(0) { $0 + max(0, $1.steps) }
+        let dailyAverage = countedDays.isEmpty ? 0 : (countedSteps / countedDays.count)
+        let isWeeklyGoalMet = !countedDays.isEmpty && dailyAverage >= goals.weeklyAverageGoal
         let previousWeekAverage = rawWeekAverage(
             weekOffset: weekOffset - 1,
             records: records,
+            goals: goals,
+            autoJokerKeys: autoJokerKeys,
             todayKey: todayKey,
             referenceDate: referenceDate,
             calendar: calendar
@@ -217,7 +228,7 @@ public enum StepMetricsEngine {
             dailyAverage: dailyAverage,
             previousWeekAverage: previousWeekAverage,
             deltaFromPreviousWeek: dailyAverage - previousWeekAverage,
-            isWeeklyGoalMet: dailyAverage >= goals.weeklyAverageGoal,
+            isWeeklyGoalMet: isWeeklyGoalMet,
             goldDaysCount: days.filter { $0.tier == .goldReached }.count,
             jokerUsedInWeek: days.contains { $0.usedJoker },
             totalDistanceMeters: totalDistanceMeters
@@ -298,17 +309,62 @@ public enum StepMetricsEngine {
         )
     }
 
+    private static func excludedJokerKeysForWeek(
+        dayKeys: [String],
+        todayKey: String,
+        records: [String: StepDayRecord],
+        goals: UserGoals,
+        autoJokerKeys: Set<String>
+    ) -> Set<String> {
+        let limit = max(0, goals.weeklyJokerLimit)
+        guard limit > 0 else {
+            return []
+        }
+
+        let eligibleKeys = dayKeys.filter { key in
+            guard key <= todayKey else { return false }
+            let steps = max(0, records[key]?.steps ?? 0)
+            return dailyProgress(steps: steps, goals: goals).tier == .inProgress
+        }
+
+        var excluded: Set<String> = []
+        for key in eligibleKeys where records[key]?.usedJoker == true {
+            guard excluded.count < limit else { break }
+            excluded.insert(key)
+        }
+        if excluded.count < limit {
+            for key in eligibleKeys where autoJokerKeys.contains(key) && !excluded.contains(key) {
+                guard excluded.count < limit else { break }
+                excluded.insert(key)
+            }
+        }
+        return excluded
+    }
+
     private static func rawWeekAverage(
         weekOffset: Int,
         records: [String: StepDayRecord],
+        goals: UserGoals,
+        autoJokerKeys: Set<String>,
         todayKey: String,
         referenceDate: Date,
         calendar: Calendar
     ) -> Int {
         let dayKeys = DateKey.weekDayKeys(weekOffset: weekOffset, referenceDate: referenceDate, calendar: calendar)
-        let total = dayKeys.reduce(0) { $0 + (records[$1]?.steps ?? 0) }
-        let divisor = weekOffset < 0 ? 7 : max(1, dayKeys.filter { $0 <= todayKey }.count)
-        return total / divisor
+        let excludedKeys = excludedJokerKeysForWeek(
+            dayKeys: dayKeys,
+            todayKey: todayKey,
+            records: records,
+            goals: goals,
+            autoJokerKeys: autoJokerKeys
+        )
+        var countedSteps = 0
+        var countedDays = 0
+        for key in dayKeys where key <= todayKey && !excludedKeys.contains(key) {
+            countedSteps += max(0, records[key]?.steps ?? 0)
+            countedDays += 1
+        }
+        return countedDays > 0 ? (countedSteps / countedDays) : 0
     }
 
     private static func formattedRangeLabel(startKey: String?, endKey: String?, calendar: Calendar) -> String {

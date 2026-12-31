@@ -9,21 +9,7 @@ public struct SmallChronoWidgetView: View {
         self.snapshot = snapshot
     }
 
-    private var progress: DailyProgress {
-        StepMetricsEngine.dailyProgress(
-            steps: snapshot.todaySteps,
-            goals: UserGoals(
-                dailyGoal: snapshot.dailyGoal,
-                goldGoal: snapshot.goldGoal,
-                weeklyAverageGoal: snapshot.weeklyAverageGoal
-            )
-        )
-    }
-
     public var body: some View {
-        let current = progress
-        let isGoldReached = current.tier == .goldReached
-
         ZStack(alignment: .topTrailing) {
             ChronoDialView(
                 steps: snapshot.todaySteps,
@@ -31,28 +17,26 @@ public struct SmallChronoWidgetView: View {
                 goldGoal: snapshot.goldGoal,
                 showCenterLabels: true,
                 compact: true,
-                showPercentageInCenter: true
+                showPercentageInCenter: true,
+                wellColor: ChronoColorScale.dialWellDeep
             )
-            .padding(14)
+            .padding(10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             Button(intent: RefreshStepsIntent()) {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(ChronoColorScale.secondaryText)
-                    .frame(width: 24, height: 24)
-                    .background(Color.white.opacity(0.10), in: Circle())
+                    .frame(width: 22, height: 22)
+                    .background(Color.white.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Actualiser les pas")
-            .padding(10)
+            .padding(9)
         }
         .overlay {
             ContainerRelativeShape()
-                .strokeBorder(
-                    isGoldReached ? ChronoColorScale.goldAccent.opacity(0.38) : ChronoColorScale.hairline,
-                    lineWidth: 1
-                )
+                .strokeBorder(ChronoColorScale.hairline, lineWidth: 1)
         }
     }
 }

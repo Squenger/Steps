@@ -66,6 +66,14 @@
 - Rattrapage sur 7 jours (`backfillLast7Days`) dans `StepsTimelineProvider` pour garder la semaine à jour dans le widget.
 - Nouveaux tests unitaires dans `StepMetricsEngineTests` et `SharedStepStoreTests` sur les champs hebdomadaires, le `placeholder` et la rétrocompatibilité.
 
+## 10. Évolutions v1.5
+- Refonte du widget moyen (`MediumChronoWidgetView`) selon la variante B (« Registre horloger ») : cadran agrandi à 12 index (`ChronoDialView`) sur fond sombre `#151518`, pourcentage centré, compteur et statut à droite, puis sous-registres série et moyenne.
+- Agrandissement du petit widget (`SmallChronoWidgetView`) avec un cadran posé sur le fond sombre `#0B0B0D` et des marges réduites.
+- Suppression de la mention des pas restants dans l'ensemble des widgets (le grand widget affiche l'objectif hebdomadaire moyen par jour à la place), bordure neutre en filet sur les widgets et retrait du libellé `GOLD` en capitales au centre du cadran.
+- Coloration du compteur de pas selon le palier (`ChronoColorScale.stepCountColor(for:)`) : blanc `#F5F5F7` en cours, vert `#1BDE6D` dès l'objectif principal atteint, doré `#E8C55A` dès le palier doré, appliquée aux cadrans, aux widgets et aux fiches de détail des onglets Semaine et Statistiques.
+- Exclusion des jours jokers du calcul de la moyenne hebdomadaire (`StepMetricsEngine`) et de la série hebdomadaire (`StreakCalculator`) : un jour protégé par un joker sort du total et du diviseur de la moyenne, tandis que le total brut de pas de la semaine reste inchangé.
+- Mise à jour et ajout de tests unitaires dans `ChronoColorScaleTests`, `StepMetricsEngineTests` et `StreakCalculatorTests` sur les couleurs par palier, l'exclusion des jours jokers et les séries hebdomadaires.
+
 ---
 
 ## Feuille de route
@@ -78,3 +86,4 @@
 7. [x] Version 1.2 : onglet Statistiques, calendrier mensuel, marqueur joker violet et tests `CalendarMonthEngineTests`
 8. [x] Version 1.3 : séries dorées, liaisons dorées du calendrier, rétrocompatibilité `WidgetSnapshot` et série en cours sur les widgets moyen et écran verrouillé
 9. [x] Version 1.4 : grand widget `.systemLarge` (`LargeWeeklyWidgetView`), champs hebdomadaires rétrocompatibles dans `WidgetSnapshot`, rattrapage sur 7 jours dans `StepsTimelineProvider` et nouveaux tests unitaires
+10. [x] Version 1.5 : widget moyen « Registre horloger » (cadran 12 index `#151518`), petit widget agrandi (`#0B0B0D`), suppression des pas restants dans les widgets, coloration du compteur de pas par palier dans l'application et les widgets, moyenne et série hebdomadaires hors jours jokers, et tests unitaires

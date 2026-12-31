@@ -73,6 +73,7 @@ public enum StreakCalculator {
         var manualConsumedByWeek: [String: Int] = [:]
         var autoUsedByWeek: [String: Int] = [:]
         var autoAppliedJokerDateKeys: Set<String> = []
+        var effectiveJokerDateKeys: Set<String> = []
         var runningDaily = 0
         var bestDaily = 0
         var runningGold = 0
@@ -92,15 +93,18 @@ public enum StreakCalculator {
                 // Today is still in progress: keep running streak intact without incrementing or resetting.
                 if isManualJoker && manualConsumedByWeek[weekID, default: 0] < weeklyJokerLimit {
                     manualConsumedByWeek[weekID, default: 0] += 1
+                    effectiveJokerDateKeys.insert(key)
                 }
             } else {
                 let manualConsumed = manualConsumedByWeek[weekID, default: 0]
                 let autoUsed = autoUsedByWeek[weekID, default: 0]
                 if isManualJoker && manualConsumed < weeklyJokerLimit {
                     manualConsumedByWeek[weekID, default: 0] = manualConsumed + 1
+                    effectiveJokerDateKeys.insert(key)
                 } else if runningDaily > 0 && (reservedManualByWeek[weekID, default: 0] + autoUsed) < weeklyJokerLimit {
                     autoUsedByWeek[weekID, default: 0] = autoUsed + 1
                     autoAppliedJokerDateKeys.insert(key)
+                    effectiveJokerDateKeys.insert(key)
                 } else {
                     runningDaily = 0
                 }
@@ -132,6 +136,7 @@ public enum StreakCalculator {
             referenceDate: referenceDate,
             todayKey: todayKey,
             records: records,
+            effectiveJokerDateKeys: effectiveJokerDateKeys,
             weeklyAverageGoal: weeklyAverageGoal,
             calendar: calendar
         )
@@ -153,6 +158,7 @@ public enum StreakCalculator {
         referenceDate: Date,
         todayKey: String,
         records: [String: StepDayRecord],
+        effectiveJokerDateKeys: Set<String>,
         weeklyAverageGoal: Int,
         calendar: Calendar
     ) -> (current: Int, best: Int) {
@@ -171,27 +177,26 @@ public enum StreakCalculator {
         var weekStartKey = earliestWeekStartKey
 
         while weekStartKey <= currentWeekStartKey {
-            var weekTotal = 0
-            var elapsedDays = 0
+            var countedSteps = 0
+            var countedDays = 0
             for dayOffset in 0..<7 {
                 let dayKey = DateKey.addingDays(dayOffset, to: weekStartKey, calendar: calendar)
-                if dayKey <= todayKey {
-                    weekTotal += records[dayKey]?.steps ?? 0
-                    elapsedDays += 1
+                if dayKey <= todayKey && !effectiveJokerDateKeys.contains(dayKey) {
+                    countedSteps += max(0, records[dayKey]?.steps ?? 0)
+                    countedDays += 1
                 }
             }
 
             if weekStartKey < currentWeekStartKey {
-                // Jokers never contribute fake steps to weekly averages.
-                if (weekTotal / 7) >= weeklyAverageGoal {
+                // Joker days are excluded from both total and divisor of the weekly average.
+                if countedDays > 0 && (countedSteps / countedDays) >= weeklyAverageGoal {
                     runningWeekly += 1
                     bestWeekly = max(bestWeekly, runningWeekly)
                 } else {
                     runningWeekly = 0
                 }
             } else {
-                let divisor = max(1, elapsedDays)
-                if weekTotal > 0 && (weekTotal / divisor) >= weeklyAverageGoal {
+                if countedDays > 0 && countedSteps > 0 && (countedSteps / countedDays) >= weeklyAverageGoal {
                     currentWeekly = runningWeekly + 1
                     bestWeekly = max(bestWeekly, currentWeekly)
                 } else {
